@@ -1,0 +1,3 @@
+5c86aaf2d4d2c026bc58676084d6a4c374d5cc9cca8b2ba40ab461f434dea5fd  runs/detect/b1_selection/yolov8n/weights/best.pt
+7ab5434d86874e8698af05a0487dee0781a26c5b9dee10f42d005e36b5f87279  runs/detect/b1_selection/yolo11n/weights/best.pt
+9c522bb55a5f53fc8501ab51f07a32a61abe43694b648cb606479cfe4f43b4bc  runs/detect/b1_selection/yolo11s/weights/best.pt

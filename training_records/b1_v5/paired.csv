@@ -1,0 +1,10 @@
+split,before,after,fewer_fp_plus_fn,more_fp_plus_fn,same_fp_plus_fn
+regression,control_n,v5n,1,1,38
+regression,v4,v5n,2,0,38
+regression,yolo11s,v5s,1,0,39
+test,control_n,v5n,3,1,56
+test,v4,v5n,5,0,55
+test,yolo11s,v5s,4,1,55
+blind,control_n,v5n,34,4,74
+blind,v4,v5n,39,4,69
+blind,yolo11s,v5s,40,0,72

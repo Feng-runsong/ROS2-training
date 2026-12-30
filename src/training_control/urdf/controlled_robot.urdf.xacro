@@ -1,0 +1,76 @@
+<?xml version="1.0"?>
+<robot name="training_robot"
+       xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="sensors" default="false"/>
+  <xacro:arg name="dataset" default="false"/>
+
+  <xacro:include filename="$(find training_description)/urdf/platform.xacro"/>
+  <xacro:training_platform with_sensors="$(arg sensors)"/>
+
+  <xacro:macro name="wheel_control" params="name">
+    <joint name="${name}">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+
+  <xacro:macro name="arm_control" params="name">
+    <joint name="${name}">
+      <command_interface name="position"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+  <ros2_control name="GazeboSimSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+
+    <xacro:wheel_control name="front_left_wheel_joint"/>
+    <xacro:wheel_control name="front_right_wheel_joint"/>
+    <xacro:wheel_control name="rear_left_wheel_joint"/>
+    <xacro:wheel_control name="rear_right_wheel_joint"/>
+
+
+    <xacro:arm_control name="arm_1_joint"/>
+    <xacro:arm_control name="arm_2_joint"/>
+    <xacro:arm_control name="arm_3_joint"/>
+    <xacro:arm_control name="arm_4_joint"/>
+
+  </ros2_control>
+
+  <gazebo>
+    <plugin filename="libgz_ros2_control-system.so"
+            name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find training_control)/config/controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+  <xacro:if value="$(arg dataset)">
+    <gazebo reference="camera_link">
+      <sensor name="annotation_camera" type="boundingbox_camera">
+        <topic>/training/annotations</topic>
+        <always_on>true</always_on>
+        <update_rate>15</update_rate>
+        <camera>
+          <box_type>visible_2d</box_type>
+          <horizontal_fov>1.2</horizontal_fov>
+          <image>
+            <width>640</width>
+            <height>360</height>
+          </image>
+          <clip>
+            <near>0.2</near>
+            <far>5.0</far>
+          </clip>
+        </camera>
+      </sensor>
+    </gazebo>
+  </xacro:if>
+</robot>

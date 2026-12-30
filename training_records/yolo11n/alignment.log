@@ -1,0 +1,10 @@
+[INFO] [1798208090.827876093] [cargo_aligner]: Visual alignment started
+[INFO] [1798208091.081027756] [cargo_aligner]: dx=0.058, dy=-0.039, v=0.053, w=-0.113
+[INFO] [1798208091.680789365] [cargo_aligner]: dx=0.050, dy=-0.024, v=0.045, w=-0.071
+[INFO] [1798208092.180850626] [cargo_aligner]: dx=0.041, dy=-0.015, v=0.037, w=-0.045
+[INFO] [1798208092.681488021] [cargo_aligner]: dx=0.037, dy=-0.010, v=0.033, w=0.000
+[INFO] [1798208093.281175208] [cargo_aligner]: dx=0.030, dy=-0.010, v=0.027, w=0.000
+[INFO] [1798208093.880995918] [cargo_aligner]: dx=0.027, dy=-0.011, v=0.024, w=0.000
+[INFO] [1798208094.481198695] [cargo_aligner]: dx=0.020, dy=-0.010, v=0.018, w=0.000
+[INFO] [1798208095.080903864] [cargo_aligner]: dx=0.017, dy=-0.011, v=0.016, w=0.000
+[INFO] [1798208096.381015813] [cargo_aligner]: ALIGNMENT SUCCEEDED

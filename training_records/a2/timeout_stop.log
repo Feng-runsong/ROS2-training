@@ -1,0 +1,78 @@
+READY: tap i ONCE in the teleop terminal, then release.
+cmd_vel #1: t=675.068 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.060 m/s, dt=0.032 s
+cmd_vel #2: t=675.568 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.012 s
+cmd_vel #3: t=675.598 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.002 s
+cmd_vel #4: t=675.628 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.012 s
+cmd_vel #5: t=675.658 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.002 s
+cmd_vel #6: t=675.690 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.010 s
+cmd_vel #7: t=675.720 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.020 s
+cmd_vel #8: t=675.750 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.010 s
+cmd_vel #9: t=675.780 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.020 s
+cmd_vel #10: t=675.812 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #11: t=675.840 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.020 s
+cmd_vel #12: t=675.872 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #13: t=675.902 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.018 s
+cmd_vel #14: t=675.932 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #15: t=675.962 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.018 s
+cmd_vel #16: t=675.994 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.006 s
+cmd_vel #17: t=676.022 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.018 s
+cmd_vel #18: t=676.052 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #19: t=676.084 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.016 s
+cmd_vel #20: t=676.112 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #21: t=676.142 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.018 s
+cmd_vel #22: t=676.172 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #23: t=676.202 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.018 s
+cmd_vel #24: t=676.232 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #25: t=676.264 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.016 s
+cmd_vel #26: t=676.298 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.002 s
+cmd_vel #27: t=676.328 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.012 s
+cmd_vel #28: t=676.360 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.020 s
+cmd_vel #29: t=676.390 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.010 s
+cmd_vel #30: t=676.420 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.020 s
+cmd_vel #31: t=676.452 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #32: t=676.482 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.018 s
+cmd_vel #33: t=676.512 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #34: t=676.542 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.018 s
+cmd_vel #35: t=676.572 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #36: t=676.602 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.018 s
+cmd_vel #37: t=676.632 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.008 s
+cmd_vel #38: t=676.662 s, forward=0.200 m/s. Release i and wait.
+odom: moving at 0.200 m/s, dt=0.018 s
+PASS odom: first stable stop at 0.618 s after command #38, v=0.0000 m/s, w=0.0000 rad/s (simulation time)

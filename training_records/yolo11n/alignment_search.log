@@ -1,0 +1,72 @@
+[INFO] [1798303231.848337321] [cargo_aligner]: Visual alignment started
+[INFO] [1798303231.968538993] [cargo_aligner]: STOP: waiting for depth
+[INFO] [1798303232.250930680] [cargo_aligner]: STOP: waiting for target
+[INFO] [1798303232.350086553] [cargo_aligner]: STOP: waiting for detection
+[INFO] [1798303232.450699077] [cargo_aligner]: STOP: waiting for target
+[INFO] [1798303232.650324344] [cargo_aligner]: SEARCH: turning in place
+[INFO] [1798303233.150764426] [cargo_aligner]: STOP: waiting for depth
+[INFO] [1798303233.250287449] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303233.450880871] [cargo_aligner]: TRACK: visual alignment
+[INFO] [1798303233.452049615] [cargo_aligner]: dx=0.695, dy=0.154, v=0.000, w=-0.111, goal_y=0.240, z=0.084
+[INFO] [1798303234.051441507] [cargo_aligner]: dx=0.680, dy=0.175, v=0.000, w=-0.085, goal_y=0.240, z=0.085
+[INFO] [1798303234.450919795] [cargo_aligner]: STOP: waiting for detection
+[INFO] [1798303234.550514231] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303234.850414225] [cargo_aligner]: TRACK: visual alignment
+[INFO] [1798303234.851032677] [cargo_aligner]: dx=0.668, dy=0.196, v=0.000, w=-0.059, goal_y=0.240, z=0.086
+[INFO] [1798303235.351324234] [cargo_aligner]: dx=0.655, dy=0.209, v=0.060, w=-0.041, goal_y=0.240, z=0.088
+[INFO] [1798303235.851576590] [cargo_aligner]: dx=0.623, dy=0.205, v=0.060, w=-0.048, goal_y=0.240, z=0.096
+[INFO] [1798303236.450855428] [cargo_aligner]: dx=0.572, dy=0.218, v=0.060, w=-0.031, goal_y=0.240, z=0.110
+[INFO] [1798303236.951055350] [cargo_aligner]: dx=0.547, dy=0.213, v=0.060, w=-0.041, goal_y=0.240, z=0.118
+[INFO] [1798303237.451296369] [cargo_aligner]: dx=0.517, dy=0.230, v=0.060, w=0.000, goal_y=0.240, z=0.124
+[INFO] [1798303238.050933618] [cargo_aligner]: dx=0.476, dy=0.226, v=0.060, w=-0.022, goal_y=0.240, z=0.136
+[INFO] [1798303238.551434196] [cargo_aligner]: dx=0.439, dy=0.231, v=0.060, w=0.000, goal_y=0.240, z=0.144
+[INFO] [1798303239.151133423] [cargo_aligner]: dx=0.406, dy=0.214, v=0.060, w=0.048, goal_y=0.214, z=0.153
+[INFO] [1798303239.651812281] [cargo_aligner]: dx=0.378, dy=0.196, v=0.060, w=0.050, goal_y=0.190, z=0.162
+[INFO] [1798303240.250959652] [cargo_aligner]: dx=0.349, dy=0.179, v=0.060, w=0.078, goal_y=0.166, z=0.164
+[INFO] [1798303240.752101896] [cargo_aligner]: dx=0.325, dy=0.155, v=0.060, w=0.055, goal_y=0.145, z=0.165
+[INFO] [1798303241.350816122] [cargo_aligner]: dx=0.300, dy=0.137, v=0.060, w=0.083, goal_y=0.124, z=0.168
+[INFO] [1798303241.450391400] [cargo_aligner]: STOP: waiting for depth
+[INFO] [1798303241.550664235] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303241.850992367] [cargo_aligner]: TRACK: visual alignment
+[INFO] [1798303241.852065495] [cargo_aligner]: dx=0.283, dy=0.122, v=0.060, w=0.060, goal_y=0.110, z=0.171
+[INFO] [1798303242.452005012] [cargo_aligner]: dx=0.258, dy=0.101, v=0.060, w=0.090, goal_y=0.088, z=0.176
+[INFO] [1798303243.051225153] [cargo_aligner]: dx=0.221, dy=0.070, v=0.060, w=0.097, goal_y=0.057, z=0.179
+[INFO] [1798303243.650522628] [cargo_aligner]: dx=0.184, dy=0.039, v=0.060, w=0.104, goal_y=0.026, z=0.188
+[INFO] [1798303244.150764899] [cargo_aligner]: STOP: waiting for detection
+[INFO] [1798303244.250862754] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303244.450788671] [cargo_aligner]: TRACK: visual alignment
+[INFO] [1798303244.451586738] [cargo_aligner]: dx=0.152, dy=0.013, v=0.100, w=0.031, goal_y=0.000, z=0.190
+[INFO] [1798303244.951619689] [cargo_aligner]: dx=0.113, dy=0.011, v=0.100, w=0.000, goal_y=0.000, z=0.199
+[INFO] [1798303245.551497586] [cargo_aligner]: dx=0.071, dy=0.011, v=0.064, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303246.151408501] [cargo_aligner]: dx=0.064, dy=0.011, v=0.058, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303246.751355437] [cargo_aligner]: dx=0.053, dy=0.012, v=0.047, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303247.250714075] [cargo_aligner]: STOP: waiting for target
+[INFO] [1798303247.351758871] [cargo_aligner]: STOP: waiting for depth
+[INFO] [1798303247.751572444] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303248.051374263] [cargo_aligner]: STOP: waiting for depth
+[INFO] [1798303248.451300024] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303248.850167230] [cargo_aligner]: TRACK: visual alignment
+[INFO] [1798303248.850796104] [cargo_aligner]: dx=0.046, dy=0.009, v=0.041, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303249.351174687] [cargo_aligner]: dx=0.042, dy=0.008, v=0.038, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303249.951373982] [cargo_aligner]: dx=0.036, dy=0.009, v=0.032, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303250.551565061] [cargo_aligner]: dx=0.030, dy=0.009, v=0.027, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303251.150851448] [cargo_aligner]: dx=0.025, dy=0.010, v=0.022, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303251.651010748] [cargo_aligner]: dx=0.020, dy=0.011, v=0.018, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303251.851282996] [cargo_aligner]: STOP: waiting for target
+[INFO] [1798303252.050760928] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303252.350424133] [cargo_aligner]: TRACK: visual alignment
+[INFO] [1798303252.351408601] [cargo_aligner]: dx=0.019, dy=0.012, v=0.018, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303252.951238180] [cargo_aligner]: dx=0.016, dy=0.011, v=0.015, w=0.000, goal_y=0.000, z=0.201
+[INFO] [1798303253.850288436] [cargo_aligner]: STOP: waiting for target
+[INFO] [1798303253.950564639] [cargo_aligner]: STOP: waiting for depth
+[INFO] [1798303254.250400679] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303254.650656001] [cargo_aligner]: TRACK: visual alignment
+[INFO] [1798303254.950354661] [cargo_aligner]: STOP: waiting for target
+[INFO] [1798303255.150876305] [cargo_aligner]: STOP: waiting for detection
+[INFO] [1798303255.250441061] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303255.550754691] [cargo_aligner]: STOP: waiting for depth
+[INFO] [1798303255.750459276] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303256.050438406] [cargo_aligner]: STOP: waiting for target
+[INFO] [1798303256.150829833] [cargo_aligner]: STOP: confirming target
+[INFO] [1798303256.350963345] [cargo_aligner]: TRACK: visual alignment
+[INFO] [1798303257.150579413] [cargo_aligner]: ALIGNMENT SUCCEEDED: dx=0.0133 m, dy=0.0093 m, stable=6

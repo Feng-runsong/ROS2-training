@@ -1,0 +1,8 @@
+names:
+  0: food
+  1: tool
+  2: instrument
+  3: medicine
+path: /path/to/training_ws/datasets/cargo
+train: images/train
+val: images/val

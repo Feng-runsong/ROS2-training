@@ -1,0 +1,74 @@
+controller_manager:
+  ros__parameters:
+    # 控制器管理器每秒更新 100 次，所有控制器使用仿真时间。
+    update_rate: 100
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+diff_drive_controller:
+  ros__parameters:
+    use_sim_time: true
+
+    left_wheel_names:
+      - front_left_wheel_joint
+      - rear_left_wheel_joint
+
+    right_wheel_names:
+      - front_right_wheel_joint
+      - rear_right_wheel_joint
+
+    # 差速运动学参数，单位为米，左右两侧各两个轮子。
+    wheel_separation: 0.30
+    wheel_radius: 0.07
+
+    publish_rate: 50.0
+    odom_frame_id: odom
+    base_frame_id: base_footprint
+    enable_odom_tf: true
+
+    # 里程计依据实际轮组位置反馈；0.5 秒未收到新速度指令时自动停车。
+    open_loop: false
+    position_feedback: true
+    cmd_vel_timeout: 0.5
+
+    linear.x.max_velocity: 0.35
+    linear.x.min_velocity: -0.35
+    angular.z.max_velocity: 1.2
+    angular.z.min_velocity: -1.2
+
+arm_controller:
+  ros__parameters:
+    use_sim_time: true
+
+    joints:
+      - arm_1_joint
+      - arm_2_joint
+      - arm_3_joint
+      - arm_4_joint
+
+    # 四个机械臂关节接收位置轨迹，反馈关节位置与速度进行验收。
+    command_interfaces:
+      - position
+
+    state_interfaces:
+      - position
+      - velocity
+
+    allow_partial_joints_goal: false
+    action_monitor_rate: 20.0
+
+    constraints:
+      goal_time: 3.0
+      stopped_velocity_tolerance: 0.03
+      arm_1_joint: {goal: 0.03}
+      arm_2_joint: {goal: 0.03}
+      arm_3_joint: {goal: 0.03}
+      arm_4_joint: {goal: 0.03}

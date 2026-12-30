@@ -1,0 +1,52 @@
+{
+  "train": {
+    "images": 1064,
+    "boxes": 1856,
+    "edge_boxes": 1544,
+    "backgrounds": 48,
+    "food": 451,
+    "medicine": 436,
+    "tool": 469,
+    "instrument": 500
+  },
+  "val": {
+    "images": 80,
+    "boxes": 127,
+    "edge_boxes": 74,
+    "backgrounds": 0,
+    "food": 33,
+    "instrument": 35,
+    "tool": 31,
+    "medicine": 28
+  },
+  "regression": {
+    "images": 40,
+    "boxes": 68,
+    "edge_boxes": 54,
+    "backgrounds": 0,
+    "instrument": 18,
+    "food": 17,
+    "tool": 17,
+    "medicine": 16
+  },
+  "test": {
+    "images": 60,
+    "boxes": 105,
+    "edge_boxes": 84,
+    "backgrounds": 0,
+    "food": 25,
+    "tool": 28,
+    "instrument": 26,
+    "medicine": 26
+  },
+  "blind": {
+    "images": 112,
+    "boxes": 167,
+    "edge_boxes": 145,
+    "backgrounds": 16,
+    "food": 41,
+    "instrument": 45,
+    "tool": 44,
+    "medicine": 37
+  }
+}
