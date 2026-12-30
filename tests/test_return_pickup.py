@@ -62,7 +62,15 @@ class ReturnPickupTests(unittest.TestCase):
         self.tick(1.1, 'r')
         self.tick(1.6)
         self.tick(1.7)
-        self.assertAlmostEqual(n.controller.retreat[1], .44)
+        # The rounded wheel-corner clearance admits a checked approach
+        # after 40 cm. The former rectangular sweep needed 44 cm here.
+        origin, distance = n.controller.retreat
+        self.assertEqual(origin, n.tracker.pose)
+        self.assertAlmostEqual(distance, .40)
+        available = recent_straight_distance(n.map.trail, origin)
+        self.assertAlmostEqual(available, .83)
+        self.assertLessEqual(distance + .02, available)
+        self.assertTrue(n.map.straight_retreat_clear(origin, origin, distance + .02))
         self.tick(1.8)
         n.publish.assert_called_with(-.03, 0.)
         for _ in range(9):
@@ -96,15 +104,33 @@ class ReturnPickupTests(unittest.TestCase):
 
     def test_retry_after_partial_reverse_only_counts_remaining_forward_leg(self):
         n = self.interrupted_retreat()
+        old_plan = n.controller
         self.tick(2.72, 'k', '雷达定位')
         self.tick(2.8)
         self.assertEqual(n.mode, '手动')
         n.publish.assert_called_with(0., 0.)
-        self.assertAlmostEqual(recent_straight_distance(n.map.trail, n.tracker.pose), .83 - .027)
-        self.tick(3., 'r')
-        self.tick(3.5)
-        self.tick(3.6)
-        self.assertLess(n.controller.retreat[1], .44)
+        pose = n.tracker.pose
+        remaining = recent_straight_distance(n.map.trail, pose)
+        self.assertAlmostEqual(remaining, .83 - .027)
+        # Candidate distances use a 4 cm sampling interval, so a 2.7 cm
+        # partial reverse need not shorten the newly selected distance.
+        # Instead verify the remaining measured trail actually reaches the
+        # replanner and the new sweep starts at the measured current pose.
+        with patch.object(FaceController, 'retreat_stops',
+                          wraps=FaceController.retreat_stops) as stops:
+            self.tick(3., 'r')
+            self.tick(3.5)
+            self.tick(3.6)
+        self.assertIsNot(n.controller, old_plan)
+        stops.assert_called_once()
+        self.assertEqual(stops.call_args.args[2], pose)
+        self.assertAlmostEqual(stops.call_args.args[3], remaining)
+        origin, distance = n.controller.retreat
+        self.assertEqual(origin, pose)
+        self.assertGreater(distance, 0.)
+        self.assertLessEqual(distance, .60)
+        self.assertLessEqual(distance + .02, remaining)
+        self.assertTrue(n.map.straight_retreat_clear(origin, origin, distance + .02))
 
     def test_recovery_rechecks_rear_before_motion(self):
         n = self.interrupted_retreat()
