@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# 【文件职责】将指定类别的 YOLO 二维检测转换为机器人底盘坐标系的三维目标点。
+# 【调用时机】视觉定位节点启动后等待相机内参；检测和深度图在时间同步后调用 locate；B1 正式流程在接近完成后才启动此节点。
+# 【输入与输出】订阅 /vision/detections、/training/camera/depth_image、camera_info；发布 /vision/target_point（PointStamped，base_footprint）。
 
 import numpy as np
 import message_filters
@@ -17,8 +20,10 @@ from tf2_ros import Buffer, TransformListener, TransformException
 from tf2_geometry_msgs import do_transform_point
 
 
+# 位置估计节点，维护相机内参、同步器、TF 缓存。
 class CargoLocator(Node):
 
+    # 建立内参订阅、检测与深度流的时间同步以及目标点发布者。
     def __init__(self):
         super().__init__('cargo_locator')
 
@@ -61,9 +66,11 @@ class CargoLocator(Node):
 
         self.get_logger().info('Cargo locator ready')
 
+    # 收到 CameraInfo 时保存相机矩阵 K，供后续反投影。
     def info_callback(self, msg):
         self.info = msg
 
+    # 同步回调：筛选目标类别、求中心邻域深度中位数、反投影至光学系，再转换到底盘系。
     def locate(self, detections, depth_msg):
 
         if self.info is None:
@@ -93,6 +100,7 @@ class CargoLocator(Node):
             depth_msg, desired_encoding='passthrough'
         ).astype(np.float32)
 
+        # 不同深度编码单位不同：16UC1 为毫米，32FC1 为米；统一为米，其他编码不处理。
         if depth_msg.encoding == '16UC1':
             depth *= 0.001
         elif depth_msg.encoding != '32FC1':
@@ -123,6 +131,7 @@ class CargoLocator(Node):
 
         z = float(np.median(valid))
 
+        # 内参 K 的 fx、fy 是焦距（像素），cx、cy 是主点；结合像素和深度得到三维坐标。
         fx = self.info.k[0]
         fy = self.info.k[4]
         cx = self.info.k[2]
@@ -141,6 +150,7 @@ class CargoLocator(Node):
         point.point.y = (v - cy) * z / fy
         point.point.z = z
 
+        # 查询相机光学系到 base_footprint 的变换；TF 不可用时不发布虚假定位。
         try:
             transform = self.tf_buffer.lookup_transform(
                 'base_footprint',
@@ -165,6 +175,7 @@ class CargoLocator(Node):
         )
 
 
+# 交给统一的视觉节点运行器，处理启动、回调与退出。
 def main():
     run_vision_node(CargoLocator)
 

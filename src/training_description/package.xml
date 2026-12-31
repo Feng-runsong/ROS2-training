@@ -1,4 +1,7 @@
 <?xml version="1.0"?>
+<!-- 【文件职责】training_description 功能包清单，声明包名、版本、说明、维护者、许可、构建工具和依赖。 -->
+<!-- 【调用时机】colcon 构建、rosdep 解析依赖与 ROS 包查找时读取；不是运行节点。 -->
+<!-- 【输入与输出】buildtool_depend 是构建工具；depend/exec_depend 声明构建或运行所需软件包。 -->
 <package format="3">
   <name>training_description</name>
   <version>0.1.0</version>

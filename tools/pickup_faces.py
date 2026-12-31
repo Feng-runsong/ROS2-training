@@ -1,3 +1,6 @@
+# 【文件职责】B1 自动选面对准的导航策略层：跟踪箱顶、枚举可达面、验证路径、处理受阻脱困。
+# 【调用时机】FineAlign.tick 调用 ReturnHome.tick 时将 FaceController 注入；每次自动接近周期调用 command。测试与回放也直接调本模块。
+# 【输入与输出】输入 LocalMap/PickupMap、实测位姿和转心、箱顶中心/朝向与已行驶轨迹；输出安全的 (v,w) 或停车重规划，无直接 ROS 发布。
 """Estimate the selected box from measured top surfaces and choose an approach."""
 from dataclasses import dataclass
 from heapq import heappop, heappush
@@ -18,15 +21,18 @@ MAX_SECOND_LEG = .40
 STRAIGHT_YAW_TOLERANCE = .08
 
 
+# 从深度图箱顶点对初始选中的物资箱作持续几何跟踪。
 class BoxTrack:
     """在雷达定位坐标系中持续跟踪初始选中的箱顶。"""
 
+    # 初始化箱心、朝向和待确认观测。
     def __init__(self):
         self.center = None
         self.yaw = 0.
         self.pending = None
         self.count = 0
 
+    # 依据实际箱顶点与边缘估计中心和朝向；过滤跳变并连续确认后更新。
     def observe(self, pose, points, edge=None):
         # The RGB-D camera may clip the near edge. Fit a 20 cm square using
         # the opposite, visible edges. Reject thin strips and merged objects.
@@ -87,6 +93,7 @@ class BoxTrack:
             self.yaw = angle
 
 
+# 计算候选路径预计行驶距离和转向代价，作为选面比较指标。
 def route_cost(controller, pose, offset):
     """用预计行驶距离和转向角代价衡量候选路线，统一为米。"""
     start = np.array(pose[:2]) + offset * forward(pose[2])
@@ -110,6 +117,7 @@ def route_cost(controller, pose, offset):
     return cost + .20 * abs(wrap(controller.home_yaw - yaw))
 
 
+# 沿历史轨迹反查当前朝向下连续、已观测的直行来路及起始索引。
 def straight_segment(trail, pose):
     """沿当前朝向向后检查历史采样，得到连续、可验证的直行退路长度。"""
     axis = forward(pose[2])
@@ -130,10 +138,12 @@ def straight_segment(trail, pose):
     return length, first
 
 
+# 只返回连续直线来路长度，供反向脱困判断。
 def recent_straight_distance(trail, pose):
     return straight_segment(trail, pose)[0]
 
 
+# 保存一个已验证历史转向及更早的直线路段、允许后退距离和制动状态。
 @dataclass
 class BacktrackTurn:
     yaw: float
@@ -142,6 +152,7 @@ class BacktrackTurn:
     braking: bool = False
 
 
+# 验证转向过程的真实转心与轨迹连续性，恢复上一段直行来路。
 def previous_leg(trail, first, offset, departure_yaw=None):
     """验证上一次原地转向的转心连续性，并找到转向前的稳定直行轨迹。"""
     if first == 0 or first >= len(trail):
@@ -183,9 +194,11 @@ def previous_leg(trail, first, offset, departure_yaw=None):
 
 
 
+# 自动选面和脱困状态机：只在地图与车身扫掠均可行时输出运动。
 class FaceController:
     """锁定可达箱面，受阻或观测箱位变化时停车并重新选择。"""
 
+    # 初始化当前候选面、失败次数、后退/转向/搜索及制动状态。
     def __init__(self, initial_yaw):
         self.home_yaw = initial_yaw
         self.goal_xy = np.zeros(2)
@@ -212,6 +225,7 @@ class FaceController:
         self.oblique = False
         self.needs_brake = False
 
+    # 判断当前已接近候选抓取面，符合窗口时交下一阶段视觉微调。
     def near_face(self, pose, yaw):
         # Hand off to visual servoing instead of turning around for a few cm.
         delta = self.center - pose[:2]
@@ -219,6 +233,7 @@ class FaceController:
                 and .415 < delta @ forward(pose[2]) < .55
                 and abs(delta @ forward(pose[2] + pi / 2)) < .045)
 
+    # 从实测箱朝向枚举四面及可选偏斜接近方向，过滤重复失败的面。
     def headings(self, pose, offset, *, oblique=False, ignore_failures=False):
         # A small oblique approach still reaches the centre of the flat top.
         # Aim directly from the axle when that avoids a detour in a tight aisle.
@@ -239,6 +254,7 @@ class FaceController:
             if .04 < abs(wrap(bearing - yaw)) < .24:
                 yield side, bearing
 
+    # 以箱心和各候选朝向生成目标车位，检查安全与路径代价，选择成本最低可行面。
     def choose(self, world, pose, offset, *, direct_only=False, oblique=False, short=None):
         """从当前实测箱心和朝向生成候选车位，比较安全性及路径代价。"""
         self.center = world.box.center.copy()
@@ -246,6 +262,7 @@ class FaceController:
         best = None
         obstacles = xy(np.argwhere((world.low > 0) | (world.walls > 0)))
         other = obstacles[np.linalg.norm(obstacles - self.center, axis=1) > .17]
+        # 不是提前写死工位路线；目标车位由实时箱心和候选朝向计算。
         for side, yaw in self.headings(pose, offset, oblique=oblique):
             axis = forward(yaw)
             goal = self.center - REACH * axis
@@ -277,6 +294,7 @@ class FaceController:
                     if check.blocked:
                         continue
                 best = cost, side, ctrl
+        # 所有候选都不能通过时不勉强移动，交给脱困或安全停车。
         if best is None:
             self.blocked = True
             self.state = '四面均无已观测的可行路线'
@@ -289,6 +307,7 @@ class FaceController:
         self.state = (f'选择箱子{face}（{method}），箱心 ({self.center[0]:+.2f}, {self.center[1]:+.2f}) m，'
                       f'目标车位 ({self.goal_xy[0]:+.2f}, {self.goal_xy[1]:+.2f}) m')
 
+    # 仅在已验证直行来路内，搜索能退出前臂规划余量侵入的低速直退终点。
     def plan_front_margin_exit(self, world, pose):
         """沿最近的实测直行来路退出前臂规划余量，恢复正常净空。"""
         if self.margin_recoveries >= 2:
@@ -316,6 +335,7 @@ class FaceController:
             return True
         return False
 
+    # 当前无法安全入位时，先搜索连续来路退点；必要时分段退回或沿真实上一段转向。
     def plan_retreat(self, world, pose, offset):
         """从已走过的连续来路中搜索可直退、且退后有安全接近路线的停车点。"""
         self.tried_retreat = True
@@ -332,6 +352,7 @@ class FaceController:
             return
         # A long approach between boxes can require more than 60 cm to
         # clear the rear swing. Keep each sweep short and stop between them.
+        # 连续来路足够长时分两次倒车；每段末端停稳、重新检查，而非一次长距离盲退。
         if available >= CHECKPOINT + .14 and world.straight_retreat_clear(
                 pose, pose, CHECKPOINT + .02):
             axis = forward(pose[2])
@@ -395,6 +416,7 @@ class FaceController:
         self.grid_retreat_candidates = [cm for cm, _ in stops]
         self.state = f'连续直行来路 {available*100:.1f} cm，未找到可安全倒车入位的位置'
 
+    # 限定次数和长度的最佳优先搜索，在停车期间枚举转向及短距离前移的可行组合。
     def forward_paths(self, world, pose, offset):
         # 按实测转心生成可执行的短距离转向与前移组合，供多段脱困搜索。
         """Bounded best-first search over oriented axle poses, yielding between sweeps."""
@@ -440,6 +462,7 @@ class FaceController:
                     score = travel + 1.3 * abs(dist(end[:2], self.center) - REACH)
                     heappush(frontier, (score, serial, travel, end, path + (end,)))
 
+    # 检查当前位置和最终候选车位是否可行，启动有上限的多段搜索。
     def start_search(self, world, pose, offset):
         if self.search_count >= 2:
             self.state = '多段绕行重试次数已达上限，已停车'
@@ -461,6 +484,7 @@ class FaceController:
         self.search = self.forward_paths(world, pose, offset)
         self.state = '停车搜索多段绕行路线'
 
+    # 每个控制周期分批搜索，限制耗时，执行前用最新地图和位姿复核整个候选序列。
     def search_tick(self, world, pose, offset):
         # 分批展开车位与航向状态，搜索期间保持零速度，找到安全入位路线才执行。
         if self.grid_retreat_candidates:
@@ -503,18 +527,21 @@ class FaceController:
         self.blocked = True
         self.state = '已检查可观测区域，搜索范围内未找到安全绕行和入位路线'
 
+    # 从剩余前移脱困路径取下一个阶段，交 ReturnController。
     def next_stage(self):
         end = self.exit_path.pop(0)
         self.exit_step = ReturnController(end[2], end[:2])
         self.goal_xy, self.home_yaw = self.exit_step.goal_xy, end[2]
         self.state = f'已检查多段绕行和入位路线，还需前移 {1 + len(self.exit_path)} 段'
 
+    # 第一段直退后，使用保存的前进轨迹检查第二段退路与可行接近。
     def try_second_leg(self, world, grid, pose, offset, tail, limit):
         available = min(limit + .02, recent_straight_distance(tail, pose))
         stops = self.retreat_stops(world, grid, pose, available)
         return (self.try_stops(world, pose, offset, stops)
                 or self.try_stops(world, pose, offset, stops, direct_only=False))
 
+    # 停车复核检查点，当前姿态与地图支持第二段才继续。
     def resume_straight(self, world, pose, offset):
         checkpoint, tail, limit = self.straight_tail
         self.straight_tail = None
@@ -526,6 +553,7 @@ class FaceController:
             self.state = '分段直退复核未通过，车位偏离或后续路线受阻，已停车'
         return 0., 0.
 
+    # 在已观测直线上枚举 4 cm 间隔候选停车点，保留 2 cm 制动余量。
     @staticmethod
     def retreat_stops(world, grid, pose, available):
         # Keep 2 cm in reserve on this measured straight for braking.
@@ -544,6 +572,7 @@ class FaceController:
             stops.append((cm, end))
         return stops
 
+    # 模拟各退点的选面路线并复核提前停下的姿态，找到可行退点才记录本次直退。
     def try_stops(self, world, pose, offset, stops, *, direct_only=True):
         for oblique, candidates in ((False, stops), (True, reversed(stops))):
             for cm, end in candidates:
@@ -565,6 +594,7 @@ class FaceController:
                 return True
         return False
 
+    # 恢复上一段真实来路朝向并停车复核，再允许直退；转向前检查扫掠。
     def turn_back(self, world, pose, offset):
         bend = self.bend
         error = wrap(bend.yaw - pose[2])
@@ -599,6 +629,7 @@ class FaceController:
         self.state = '已复核，准备沿上一段来路直退'
         return 0., 0.
 
+    # 基于实际位移更新剩余退距，有限速、制动余量、轨迹偏离及无进展检查。
     def reverse(self, world, pose):
         # 由雷达定位的实际位移计算剩余距离，防止车轮空转时一直发倒车指令。
         origin, distance = self.retreat
@@ -642,10 +673,12 @@ class FaceController:
         self.state = '沿来路低速直退'
         return -min(.03, remaining), 0.
 
+    # 接近/脱困每周期调用：依当前状态执行停车搜索、阶段性前移/直退/转向、重新选面或正常跟踪。
     def command(self, world, pose, offset):
         if self.blocked:
             return 0., 0.
         self.needs_brake = False
+        # 无法确认初始箱顶就没有可靠接近目标，直接停车。
         if world.box.center is None:
             self.blocked = True
             self.state = '尚未确认初始箱顶，请让目标箱位于车前'
@@ -683,6 +716,7 @@ class FaceController:
                     self.retries = 0
                 self.state = '前移结束，停车复核下一段' if self.exit_path else '前移结束，停车重新选面'
             return 0., 0.
+        # 优先完成已通过复核的脱困动作；再检查分段直退和历史转向状态。
         if self.retreat is not None:
             return self.reverse(world, pose)
         if self.straight_tail is not None:
@@ -710,6 +744,7 @@ class FaceController:
             if self.blocked:
                 self.start_search(world, pose, offset)
             return 0., 0.
+        # 箱位显著变化时旧目标和路线失效，需要停车后重新计算。
         moved = (dist(self.center, world.box.center) > .045
                  or abs(wrap(4 * (world.box.yaw - self.angle))) > .8)
         goal_clear = world.swept_clear(np.array([[*self.goal_xy, self.home_yaw]]))

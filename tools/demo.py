@@ -1,3 +1,6 @@
+# 【文件职责】A2/A3/A4/B1 统一的交互式演示总入口，负责调度其他脚本而非实现底层控制。
+# 【调用时机】用户在仓库根目录执行 python3 tools/demo.py a2/a3/a4/b1；B1 经 b1.py 回调 run_launch。
+# 【输入与输出】读取阶段与键盘操作、控制器就绪反馈；启动 Gazebo、执行子程序并检查退出码，输出菜单与下一阶段命令。
 """从一条命令开始，按终端提示逐步演示 A2、A3、A4 和 B1。"""
 import argparse
 import os
@@ -14,6 +17,7 @@ CONTROLLERS = {'joint_state_broadcaster', 'diff_drive_controller', 'arm_controll
 NEXT_STAGE = {'a2': 'a3', 'a3': 'a4', 'a4': 'b1'}
 
 
+# 等待三个控制器 active；B1 另验证指定 YOLO 发布者存在，失败超时返回 False。
 def controllers_ready(process, detector=False):
     """读 controller_manager 的实际状态，避免仿真刚启动时就提示驱动。"""
     import rclpy
@@ -46,6 +50,7 @@ def controllers_ready(process, detector=False):
         rclpy.try_shutdown()
 
 
+# 根据阶段构造用户按键与子进程命令列表；B1 对准、抓取、抬升分别确认。
 def stage_actions(stage, detector_command=None):
     """每次动作单独确认；子程序返回成功才显示下一项。"""
     python = sys.executable
@@ -65,6 +70,7 @@ def stage_actions(stage, detector_command=None):
     return actions
 
 
+# 启动 return_pickup，过滤重复正常日志但保留异常，返回真实退出码。
 def run_alignment(cmd, env):
     # 完整 ROS 日志仍写入 ROS 日志目录。现场只合并正常状态，告警和错误原样显示。
     previous = None
@@ -86,10 +92,12 @@ def run_alignment(cmd, env):
         return control.wait()
 
 
+# 逐项等待操作者确认，再执行动作；失败不推进，q 可结束。
 def operate(process, stage, detector_command=None):
     """返回动作退出码；None 表示操作者提前结束。"""
     env = {**os.environ, 'TRAINING_DEMO_STAGE': stage, 'RCUTILS_CONSOLE_OUTPUT_FORMAT': '[{severity}] {message}',
            'RCUTILS_COLORIZED_OUTPUT': '0', 'PYTHONUNBUFFERED': '1'}
+    # 每个动作需要独立确认；非零退出码立即停止流程，防止错误后继续抓取。
     for key, label, cmd in stage_actions(stage, detector_command):
         while True:
             answer = input(f'{key} {label} / q 结束 > ').strip().lower()
@@ -116,6 +124,7 @@ def operate(process, stage, detector_command=None):
     return 0
 
 
+# 启动仿真后台进程，保存日志，等待就绪，运行菜单，finally 等 Gazebo 全部退出后再交接下一阶段。
 def run_launch(launch, stage, detector_command=None, *, detector=False):
     """Gazebo 在后台运行；本阶段的全部操作使用当前终端。"""
     directory = ROOT / 'log' / 'demo'
@@ -152,6 +161,7 @@ def run_launch(launch, stage, detector_command=None, *, detector=False):
     return 0 if status is None else status
 
 
+# 为 A2/A3/A4 构造控制启动命令；机械臂阶段使用固定抓取车位。
 def launch_stage(stage):
     launch = ['ros2', 'launch', 'training_control', 'control.launch.py']
     if stage != 'a2':
@@ -159,10 +169,12 @@ def launch_stage(stage):
     return run_launch(launch, stage)
 
 
+# 转交 drive_monitor 的键盘驾驶模式。
 def drive():
     os.execv(sys.executable, [sys.executable, str(ROOT / 'tools/drive_monitor.py'), '--drive'])
 
 
+# 读取保留的 /suction/sealed；实际箱号和离地由操作者在 Gazebo 验证。
 def verify_lift(stage):
     """只读密封反馈。离地和箱体身份由操作者在 Gazebo 中核对。"""
     import rclpy
@@ -171,6 +183,7 @@ def verify_lift(stage):
 
     received = None
 
+    # 密封话题回调，仅保存实际布尔状态供抬升复核。
     def receive(msg):
         nonlocal received
         received = msg.data
@@ -193,6 +206,7 @@ def verify_lift(stage):
     return 0
 
 
+# 解析阶段参数，B1 先校验权重，再用 exec 转交 b1.py。
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', nargs='?', default='a2',
@@ -213,6 +227,7 @@ def main(argv=None):
         return drive()
     if args.stage == 'verify-lift':
         return verify_lift(args.task)
+    # 校验正式 V5n 是否与训练记录保存的哈希一致，权重不一致时不进入演示。
     if subprocess.run(['sha256sum', '-c', 'training_records/b1_v5/model.sha256'], stdout=subprocess.DEVNULL).returncode:
         print('V5n 权重校验失败，请检查模型文件，或按 README 启动备用 V4。', flush=True)
         return 1

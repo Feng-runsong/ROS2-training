@@ -1,3 +1,6 @@
+# 【文件职责】A3 四关节轨迹执行工具，也供 A4 和 B1 的独立抬升使用。
+# 【调用时机】demo.py a3 中按 a/l，或 A4/B1 密封确认后按 l；也能独立执行 python3 tools/arm_pose.py lift 等。
+# 【输入与输出】读取 pickup_poses.yaml，将四关节角度转成 FollowJointTrajectory 目标；读取动作状态、误差和实际关节反馈。
 """Send a named 5-second arm trajectory and report its result in Chinese."""
 import argparse
 import json
@@ -27,6 +30,7 @@ STATUS_LABELS = {'SUCCEEDED': '成功', 'ABORTED': '中止',
 POSITION_TOLERANCE = .03
 
 
+# 轨迹结束后运行独立只读间隙诊断，不将 Gazebo 真值用于控制。
 def report_gap(stage):
     """Run the read-only Gazebo diagnostic separately after the action has ended."""
     script = Path(__file__).resolve().with_name('suction_gap.py')
@@ -42,6 +46,7 @@ def report_gap(stage):
     print(f'【{stage}】{message}', flush=True)
 
 
+# 读取指定预设姿态，构造 5 秒四关节轨迹目标字典。
 def make_goal(pose):
     config = yaml.safe_load(POSES.read_text())
     return {'trajectory': {
@@ -50,12 +55,14 @@ def make_goal(pose):
     }}
 
 
+# 提取轨迹最后一点的关节名和期望角度映射。
 def goal_targets(goal):
     trajectory = goal['trajectory']
     return dict(zip(trajectory['joint_names'], trajectory['points'][-1]['positions'],
                     strict=True))
 
 
+# 按关节名读取实际位置与速度，允许缺失值。
 def joint_feedback(msg):
     if msg is None:
         return {}
@@ -66,14 +73,17 @@ def joint_feedback(msg):
     }
 
 
+# 判断反馈值是否存在、有限。
 def valid(value):
     return value is not None and math.isfinite(value)
 
 
+# 统一终端数值格式。
 def number(value):
     return f'{value:+.5f}' if valid(value) else '—'
 
 
+# 格式化实际关节角和速度；有目标时计算差值与容差结果。
 def joint_report(msg, targets=None):
     """Format a real feedback sample and optionally compare with a preset."""
     feedback = joint_feedback(msg)
@@ -107,6 +117,7 @@ def joint_report(msg, targets=None):
     return '\n'.join(lines)
 
 
+# 短时间订阅 joint_states 取得新反馈，不发送控制指令。
 def read_joint_state(timeout=3.):
     """Wait for fresh ROS feedback without sending any controller commands."""
     import rclpy
@@ -115,6 +126,7 @@ def read_joint_state(timeout=3.):
 
     latest = None
 
+    # 收到真实 joint_states 后缓存当前关节反馈，让等待循环取得新数据。
     def receive(msg):
         nonlocal latest
         latest = msg
@@ -136,6 +148,7 @@ def read_joint_state(timeout=3.):
         rclpy.try_shutdown()
 
 
+# 读取、打印实际关节反馈，必要时核对目标误差。
 def report_joints(targets=None):
     try:
         msg = read_joint_state()
@@ -153,6 +166,7 @@ def report_joints(targets=None):
                for name in JOINT_LABELS)
 
 
+# 把 Action 终态与控制器 error_code 组合为验收状态。
 def trajectory_result(status, error_code):
     label = STATUS_LABELS.get(status, '状态未确认')
     if status == 'SUCCEEDED' and error_code != 0:
@@ -161,6 +175,7 @@ def trajectory_result(status, error_code):
     return f'【轨迹执行结果】{label}（{status or "UNKNOWN"}），控制器错误码 {code}（error_code: {code}）'
 
 
+# 发送 ROS 轨迹 Action、等待终态并核对反馈；中断/失败不会被当作成功。
 def execute_goal(pose, goal, demo=None):
     targets = goal_targets(goal)
     print(f'【轨迹目标】{POSE_LABELS[pose]}（{pose}），计划执行时间 5 秒', flush=True)
@@ -222,6 +237,7 @@ def execute_goal(pose, goal, demo=None):
     return 0
 
 
+# 解析姿态、读取目标、执行动作及输出下一阶段提示。
 def main():
     parser = argparse.ArgumentParser(description='执行机械臂预设轨迹或查看四关节状态')
     parser.add_argument('pose', choices=[*POSE_LABELS, 'status'])

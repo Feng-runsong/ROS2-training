@@ -1,3 +1,6 @@
+# 【文件职责】A2 实时监控面板：四轮反馈、里程计、速度命令和超时停车判据。
+# 【调用时机】demo.py a2 按 d 或手动执行；--drive 模式另外启动官方 teleop_twist_keyboard。
+# 【输入与输出】监控本身只订阅 cmd_vel、joint_states、odom；键盘子进程负责发布控制命令。
 """Read-only A2 dashboard for the keyboard command, wheel states and feedback odometry."""
 import argparse
 import math
@@ -29,10 +32,12 @@ REFRESH = .1
 STALE = .6
 
 
+# 把合法数值格式化，缺失或非法值显示占位。
 def number(value, digits=3):
     return f'{value:+.{digits}f}' if value is not None and math.isfinite(value) else '—'
 
 
+# 按关节名字索引位置/速度；不假定 ROS 数组顺序或长度。
 def joint_values(msg):
     """JointState arrays may be empty and joint order is not guaranteed."""
     if msg is None:
@@ -44,6 +49,7 @@ def joint_values(msg):
     }
 
 
+# 归一化四元数并转航向角度。
 def yaw_degrees(q):
     norm = math.sqrt(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w)
     if not math.isfinite(norm) or norm < 1e-9:
@@ -52,6 +58,7 @@ def yaw_degrees(q):
     return math.degrees(math.atan2(2*(w*z + x*y), 1-2*(y*y + z*z)))
 
 
+# 根据实际 v、w 速度阈值输出前进、后退、转向、停车等文字。
 def motion_label(v, w):
     if not (math.isfinite(v) and math.isfinite(w)):
         return '反馈无效'
@@ -60,7 +67,9 @@ def motion_label(v, w):
     return ' / '.join(part for part in (linear, angular) if part) or '停止'
 
 
+# 缓存各类反馈，委托 StopCheck 完成超时停车测量。
 class DriveMonitor:
+    # 初始化缓存、消息接收时间和停车测量器。
     def __init__(self):
         self.cmd = None
         self.joints = None
@@ -69,15 +78,18 @@ class DriveMonitor:
         self.publishers = 0
         self.stop = StopCheck(verbose=False)
 
+    # 记录速度发布者数量，如果现有测试与多个发布者混杂则标记无效。
     def set_publishers(self, count):
         self.publishers = count
         if count != 1 and self.pending:
             self.stop.result = (False, '速度发布者数量变化，重新测试')
 
+    # 是否正在等待一轮超时停车结果。
     @property
     def pending(self):
         return self.stop.start is not None and self.stop.result is None
 
+    # 速度命令回调，记录最近指令，只对单一发布者启动测量。
     def command(self, msg):
         self.cmd = msg
         if self.publishers != 1:
@@ -88,10 +100,12 @@ class DriveMonitor:
             self.stop = StopCheck(verbose=False)
         self.stop.command(msg)
 
+    # 关节状态回调，记录反馈及时性。
     def receive_joints(self, msg):
         self.joints = msg
         self.joint_received = time.monotonic()
 
+    # 里程计回调，处理仿真时间倒退和停车测量。
     def receive_odom(self, msg):
         if self.odom is not None and stamp(msg) < stamp(self.odom):
             # A new simulation invalidates the old timestamps and test.
@@ -102,6 +116,7 @@ class DriveMonitor:
         if self.publishers == 1:
             self.stop.odom(msg)
 
+    # 根据指令年龄、反馈时效和结果生成超时测试状态。
     def stop_status(self, age, odom_fresh):
         if self.publishers != 1:
             return f'等待唯一速度发布者（当前 {self.publishers} 个）'
@@ -120,6 +135,7 @@ class DriveMonitor:
             return '指令超时，等待反馈速度稳定归零'
         return '正在观测前进及最后一条指令后的停车'
 
+    # 从缓存组织当前速度、四轮位置与速度、里程计和停车状态。
     def render(self, now):
         joint_fresh = self.joint_received is not None and now-self.joint_received <= STALE
         odom_fresh = self.odom_received is not None and now-self.odom_received <= STALE
@@ -156,6 +172,7 @@ class DriveMonitor:
         return '\n'.join(lines) + '\n'
 
 
+# 解析 --drive，创建只读订阅和终端面板，可启动 teleop 子进程，退出时清理。
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--guide', action='store_true', help='通过 A2 验收后显示 A3 命令')

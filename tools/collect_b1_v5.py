@@ -1,3 +1,6 @@
+# 【文件职责】V5 数据扩充脚本：三种独立 Gazebo 布局采集新训练图及盲测图。
+# 【调用时机】训练 V5 前单独运行；不在实测控制中使用 Gazebo 真值。seed 37/83 用于增加训练，61 独立盲测。
+# 【输入与输出】使用仿真箱体扰动、相机采样位姿、同步标注；保存 RGB、YOLO 标签及逐图清单/布局。
 """独立无界面 Gazebo 采集。真值只用于数据集生成，训练与盲测使用不同场景。"""
 import argparse
 import json
@@ -26,6 +29,7 @@ CAPTURES = ROOT / 'datasets/b1_v5_capture'
 LAYOUTS = {37: ('train', 28, 24, 24), 83: ('train', 28, 24, 24), 61: ('blind', 16, 8, 16)}
 
 
+# 按 seed 扰动物资箱平移与 yaw，使用 Gazebo 服务布置采集场景。
 def arrange(collector, seed):
     cfg = yaml.safe_load((ROOT / 'src/training_sim/config/field.yaml').read_text())
     rng = random.Random(9000 + seed)
@@ -45,6 +49,7 @@ def arrange(collector, seed):
     return boxes
 
 
+# 清空旧帧；等待移动后稳定且时间同步的原图和标注。
 def settled_frame(collector):
     with collector.lock:
         collector.images.clear()
@@ -59,6 +64,7 @@ def settled_frame(collector):
     raise RuntimeError('等待稳定的同步彩色图和标注超时')
 
 
+# 按种子、箱体位置与采样类型计算相机视角（常规、贴边、空背景等）。
 def robot_view(rng, box, kind, index, boxes):
     if kind == 'background':
         if index % 2:
@@ -76,6 +82,7 @@ def robot_view(rng, box, kind, index, boxes):
     return x, y, az + offset
 
 
+# 尝试采集一张满足类别和贴边/空背景条件的样本，保存图像、标签以及元数据。
 def save_sample(collector, dest, seed, boxes, cls, kind, i):
     stem = f'{seed}_{cls}_{kind}_{i:03}'
     meta = dest / 'samples' / (stem+'.json')
@@ -111,6 +118,7 @@ def save_sample(collector, dest, seed, boxes, cls, kind, i):
     raise RuntimeError(f'尝试次数耗尽 {stem}')
 
 
+# 在指定布局内组织各类采集配额并输出数据目录。
 def capture(seed):
     dest = CAPTURES / str(seed)
     for folder in ('images', 'labels', 'samples'):
@@ -138,6 +146,7 @@ def capture(seed):
         collector.node.unsubscribe('/training/annotations')
 
 
+# 隔离启动无界面 Gazebo 和采集进程，退出或异常后清理。
 def launch(seed):
     if (CAPTURES/str(seed)/'complete').is_file():
         return

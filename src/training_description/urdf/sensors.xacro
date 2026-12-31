@@ -1,4 +1,7 @@
 <?xml version="1.0"?>
+<!-- 【文件职责】定义 RGB-D 相机和三维雷达的安装位姿、固定 TF 与 Gazebo 传感器参数。 -->
+<!-- 【调用时机】platform.xacro 在 with_sensors 为 true 时展开；B1 与数据采集启动时开启。 -->
+<!-- 【输入与输出】RGB-D 640×360、15 Hz，三维雷达 10 Hz；Gazebo 话题由 sim.launch.py 桥接到 ROS。 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:macro name="training_sensors">
     <link name="camera_mount">
@@ -11,12 +14,15 @@
       <xacro:box size="0.025 0.09 0.025" xyz="0 0 0" color="0.14 0.18 0.18 1"/>
       <xacro:box_inertia mass="0.073" x="0.025" y="0.09" z="0.025"/>
     </link>
+    <!-- 相机相对底盘的安装位置及俯角，供三维点坐标转换。 -->
     <xacro:fixed name="camera_joint" parent="camera_mount" child="camera_link"
                  xyz="0.025 -0.09 0.25" rpy="0 0.75 0"/>
+    <!-- 光学坐标系与机器人坐标系轴向不同；通过固定关节提供 TF。 -->
     <link name="camera_optical_frame"/>
     <xacro:fixed name="camera_optical_joint" parent="camera_link" child="camera_optical_frame"
                  xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
     <gazebo reference="camera_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
+    <!-- RGB-D 提供 RGB、深度和内参，不提供正式在线真值类别。 -->
     <gazebo reference="camera_link">
       <sensor name="training_rgbd" type="rgbd_camera">
         <always_on>true</always_on>
@@ -39,6 +45,7 @@
     </link>
     <xacro:fixed name="lidar_joint" parent="base_link" child="lidar_link" xyz="-0.06 0 0.23"/>
     <gazebo reference="lidar_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
+    <!-- 三维扫描点云供墙面定位及局部障碍检测。 -->
     <gazebo reference="lidar_link">
       <sensor name="training_lidar" type="gpu_lidar">
         <always_on>true</always_on>

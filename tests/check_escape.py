@@ -1,3 +1,6 @@
+# 【文件职责】以合成局部地图扫描 3 号工位脱困灵敏度，不使用 Gazebo 真值控制。
+# 【调用时机】加载 ROS 与视觉环境后用 python tests/check_escape.py 执行独立检查。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """Offline station-3 sensitivity sweep, without reverse history or Gazebo truth in control."""
 import numpy as np
 

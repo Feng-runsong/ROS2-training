@@ -1,3 +1,6 @@
+# 【文件职责】只读 B1 图像预览窗口，显示原图或检测器同帧的已标注图像及帧率。
+# 【调用时机】b1.launch.py 全程启动，或 vision_workers 可选启动；Qt 定时器调用 refresh。
+# 【输入与输出】订阅相机 RGB 和 /vision/image，不发布速度，也不进行第二次 YOLO 推理。
 """Read-only B1 preview. Show the detector's own frames, never redraw old boxes on new RGB."""
 import argparse
 from collections import deque
@@ -19,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src/training_visio
 from vision_runner import LatestStream
 
 
+# 从 ROS Image 构造 Qt QImage，检查编码、尺寸与 stride，避免错误读取。
 def camera_image(msg):
     formats = {'rgb8': QImage.Format_RGB888, 'bgr8': QImage.Format_BGR888}
     if (msg.encoding not in formats or not msg.width or not msg.height
@@ -28,7 +32,9 @@ def camera_image(msg):
     return QImage(msg.data.tobytes(), msg.width, msg.height, msg.step, formats[msg.encoding]).copy()
 
 
+# 管理 GUI 控件、图像缓存、QoS 订阅与帧率统计。
 class Preview(QWidget):
+    # 创建 Qt 窗口、订阅数据、设置定时刷新。
     def __init__(self, target):
         super().__init__()
         self.setWindowTitle('B1  ·  车载相机')
@@ -60,6 +66,7 @@ class Preview(QWidget):
         self.last = None
         self.refresh()
 
+    # 记录原图或标注帧及时间戳；标注帧用于计算 FPS。
     def receive(self, msg, annotated):
         now = time.monotonic()
         stamp = msg.header.stamp
@@ -67,6 +74,7 @@ class Preview(QWidget):
         if annotated:
             self.times.append(now)
 
+    # 选择新鲜图像显示；过期检测图不叠加到另一张新图。
     def refresh(self):
         now = time.monotonic()
         raw, yolo = self.frames.get(False), self.frames.get(True)
@@ -99,6 +107,7 @@ class Preview(QWidget):
             self.status.setText('<font color="#ffcb78">原始画面 · 等待 YOLO</font>')
 
 
+# 创建 ROS 节点及 Qt 应用，定时 spin，退出时清理。
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--label', default='全部物资')
@@ -115,6 +124,7 @@ def main():
         LatestStream(node, Image, '/training/camera/image', lambda m: view.receive(m, False))
         LatestStream(node, Image, '/vision/image', lambda m: view.receive(m, True))
 
+        # Qt 定时器回调；每次有限处理 ROS 消息并刷新界面，避免卡住 GUI。
         def update():
             # Bound callbacks per tick so resizing and closing remain responsive.
             for _ in range(3):

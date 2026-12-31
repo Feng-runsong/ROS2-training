@@ -1,3 +1,6 @@
+# 【文件职责】仿真最底层启动文件，负责生成场地、解析机器人 Xacro、启动 Gazebo 与 ROS 桥接。
+# 【调用时机】执行 ros2 launch training_bringup sim.launch.py，或 control.launch.py 包含它时，由 ROS Launch 调用。
+# 【输入与输出】入参 gui、sensors、spawn、seed、dataset 等；输出运行中的场地、机器人模型、仿真时钟和传感器 ROS 话题。
 """Run the indoor training world with a selectable robot description."""
 
 import os
@@ -26,6 +29,7 @@ from training_sim.field import cargo_orders, prepare_field
 STATIONS = [str(i) for i in range(1, 9)]
 
 
+# Launch 解析参数后执行：实际生成文件、选择车位，并返回一组启动动作。
 def launch_simulation(context):
     gui = LaunchConfiguration('gui').perform(context) == 'true'
     sensors = LaunchConfiguration('sensors').perform(context) == 'true'
@@ -37,6 +41,7 @@ def launch_simulation(context):
         robot_path, mappings={'sensors': str(sensors).lower(), 'dataset': str(dataset).lower()}
     ).toxml()
 
+    # 先根据场地配置生成 SDF 世界和栅格地图；不使用预先录好的路径。
     sim_share = get_package_share_path('training_sim')
     output_arg = LaunchConfiguration('run_directory').perform(context)
     output = Path(output_arg or tempfile.mkdtemp(prefix='training-field-')).expanduser().resolve()
@@ -47,6 +52,7 @@ def launch_simulation(context):
     )
     location = LaunchConfiguration('spawn').perform(context)
     actions = [LogInfo(msg=f'Field files and navigation maps: {output}')]
+    # 起点可以是入口、指定类别或 1~8 工位；车放在箱前约 0.445 m。
     if location == 'start':
         spawn_x, spawn_y = field['start_center']
     else:
@@ -84,6 +90,7 @@ def launch_simulation(context):
         output='screen',
     )
 
+    # Gazebo 时钟桥接为 ROS /clock；仅 sensors 为 true 时桥接相机和雷达。
     clock = '/world/training_room/clock'
     bridge_topics = [f'{clock}@rosgraph_msgs/msg/Clock[gz.msgs.Clock']
     if sensors:
@@ -104,11 +111,13 @@ def launch_simulation(context):
         output='screen',
     )
 
+    # Launch 的进程退出回调；机器人生成失败则关闭整套仿真。
     def check_spawn(event, _context):
         if event.returncode != 0:
             return [Shutdown(reason='Failed to spawn training_robot')]
         return []
 
+    # 启动服务端、robot_state_publisher（TF）、桥接节点及机器人生成进程；任一关键进程异常退出会结束仿真。
     actions.extend([
         RegisterEventHandler(OnProcessExit(
             target_action=server, on_exit=[Shutdown(reason='Gazebo server exited')]
@@ -141,6 +150,7 @@ def launch_simulation(context):
     return actions
 
 
+# ROS Launch 约定入口；声明外部参数，最后用 OpaqueFunction 在运行期取得参数值。
 def generate_launch_description():
     model = get_package_share_path('training_description') / 'urdf' / 'training_robot.urdf.xacro'
     return LaunchDescription([

@@ -1,16 +1,22 @@
+# 【文件职责】传统 OpenCV HSV 物资检测基线，不使用神经网络。
+# 【调用时机】离线模型选型 tools/compare_b1_selection.py 导入，正式部署使用 YOLO。
+# 【输入与输出】输入 BGR 图像；根据箱面轮廓、颜色和深灰图案识别四类物资，输出检测框。
 """从同一张 BGR 图像识别四类物资，供离线算法选型实验使用。"""
 import cv2
 import numpy as np
 
 
+# 封装阈值、形态学核与传统框检测方法。
 class HsvCargo:
     """用浅灰箱面和有色图案找轮廓，按轮廓内的色彩及深灰印刷面积判类。"""
 
+    # 初始化最小轮廓面积、有色像素面积比例与结构元素。
     def __init__(self, min_area=48, color_fraction=.01):
         self.min_area = min_area
         self.color_fraction = color_fraction
         self.kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
 
+    # 颜色分割与形态学处理，遍历候选轮廓，依据颜色/印刷信息判类。
     def detect(self, image):
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
         green = cv2.inRange(hsv, (35, 62, 28), (85, 255, 255))

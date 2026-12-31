@@ -1,3 +1,6 @@
+# 【文件职责】导航算法库：雷达墙面定位、局部占据图、A*、带方向车体扫掠与路径跟踪。
+# 【调用时机】ReturnHome 和 B1 的 FaceController 在每次导航控制周期调用；离线测试也直接导入本文件，不是独立 ROS 节点。
+# 【输入与输出】输入局部实测点云/深度、车位 (x,y,yaw) 与目标；输出栅格、可行路径或 (v,w) 指令。单位 m、rad。
 """Local navigation for the training room. All distances are in metres."""
 
 from collections import deque
@@ -8,10 +11,12 @@ import cv2
 import numpy as np
 
 
+# 把角度归一到 [-pi,pi]，处理跨越正负 180 度的误差。
 def wrap(a):
     return atan2(sin(a), cos(a))
 
 
+# 二维旋转和平移，把机器人系点变换到起始车位的局部系。
 def transform(points, pose):
     """二维刚体变换：将机器人坐标系里的点转换到起始车位坐标系。"""
     x, y, yaw = pose
@@ -19,6 +24,7 @@ def transform(points, pose):
     return points @ np.array([[c, s], [-s, c]]) + (x, y)
 
 
+# 点云转底盘坐标，过滤非有限点、车体和抬起的机械臂回波。
 def lidar_points(raw):
     """Cloud in lidar_link -> base_footprint, excluding the robot itself."""
     p = raw.reshape(-1, 3)
@@ -30,6 +36,7 @@ def lidar_points(raw):
     return p[~(body | arm)]
 
 
+# 取近水平环形点云，用相邻墙点方向估算房间主轴；数据不足或不一致返回 None。
 def wall_axes(p):
     """Estimate room orientation modulo 90 degrees using neighbouring wall hits."""
     x, y, z = p.T
@@ -43,6 +50,7 @@ def wall_axes(p):
     valid = (length > .012) & (length < .45)
     if valid.sum() < 24:
         return None
+    # 四次方把相差 90 度的墙方向映射到同一方向，先求均值再除以 4 恢复主轴。
     axes = ((dx[valid] + 1j * dy[valid]) / length[valid]) ** 4
     mean = axes.mean()
     if abs(mean) < .6:
@@ -51,18 +59,22 @@ def wall_axes(p):
     return -float(np.angle(axes[(axes * mean.conjugate()).real > 0].sum())) / 4
 
 
+# 利用墙面进行相对定位，而非直接使用 Gazebo 真值或仅依赖轮式里程计。
 class WallTracker:
     """初始停稳车位作为原点，利用雷达墙面观测修正车轮滑移造成的位姿误差。"""
 
+    # 初始尚无原位和墙线，等待第一次有效点云。
     def __init__(self):
         self.pose = self.home = None
         self.lines = []
 
+    # 首次有效扫描建立原点和参考墙面；以后匹配墙线更新位移及航向，拒绝异常跳变。
     def update(self, cloud):
         walls = cloud[(cloud[:, 2] > .265) & (cloud[:, 2] < .625)]
         yaw = wall_axes(walls)
         if yaw is None:
             return None
+        # 第一次扫描建立参考墙线；后续定位都在该局部坐标系中计算，不依赖场地世界坐标。
         if self.pose is None:
             aligned = transform(walls[:, :2], (0, 0, yaw))
             lines = []
@@ -104,6 +116,7 @@ class WallTracker:
         return self.pose
 
 
+# 栅格分辨率为 2 cm，原点在索引 (200,200)，因此地图为 401×401。
 RES = .02
 ORIGIN = 200
 N = 2 * ORIGIN + 1
@@ -115,31 +128,38 @@ WHEEL_EXTENT_Y = .15 + .02
 SWEEP_MARGIN = .035
 
 
+# 局部米制坐标 -> 栅格整数下标。
 def cells(xy):
     return np.rint(np.asarray(xy) / RES).astype(int) + ORIGIN
 
 
+# 栅格下标 -> 局部米制坐标。
 def xy(index):
     return (np.array(index) - ORIGIN) * RES
 
 
+# 判断二维栅格索引是否越界。
 def inside(indices):
     return ((indices >= 0) & (indices < N)).all(axis=1)
 
 
+# 由 yaw 得到单位前方向向量。
 def forward(yaw):
     return np.array([cos(yaw), sin(yaw)])
 
 
+# 真实转心估计器：根据原地转向时墙面定位的位移变化修正轴偏移。
 class TurnCentre:
     """Estimate the longitudinal pivot from pure turns, using wall-relative displacement."""
 
+    # 初值取前轮轴距车心 0.185 m，短历史中位数用于更新。
     def __init__(self):
         self.anchor = None
         self.samples = deque(maxlen=7)
         # Start with the front axle (platform.xacro), then refine from scans.
         self.offset = .185
 
+    # 仅纯转向时积累样本，以位移与朝向单位向量变化估计转心；拒绝残差过大的样本。
     def observe(self, pose, turning):
         if not turning:
             self.anchor = None
@@ -159,11 +179,13 @@ class TurnCentre:
             self.offset = float(np.median(self.samples))
 
 
+# 在转心周围采样最短旋转路径，供车体安全检测。
 def turn_sweep(pivot, offset, start, end):
     """Sample the shortest rotation around the measured pivot."""
     return arc_sweep(pivot, offset, start, wrap(end - start))
 
 
+# 给定带符号角度的旋转轨迹采样，可表示较长的反方向转弯。
 def arc_sweep(pivot, offset, start, delta):
     """Keep the signed arc, even across +/- pi. Sample every ~1.7 degrees."""
     yaw = np.linspace(start, start + delta, int(abs(delta) / .03) + 2)
@@ -171,6 +193,7 @@ def arc_sweep(pivot, offset, start, delta):
                             pivot[1] - offset * np.sin(yaw), yaw))
 
 
+# 预测当前线/角速度在 0.5 s 指令超时内经过的车位，包含弯道和车尾摆动。
 def command_sweep(pivot, offset, yaw, v, w):
     # Check the actual command, including the curved tail swing during
     # steering corrections and the controller's 0.5 s command timeout.
@@ -183,14 +206,17 @@ def command_sweep(pivot, offset, yaw, v, w):
                              pivot[1] + travel * np.sin(mid) - offset * np.sin(a), a))
 
 
+# 局部占据图；区分低障碍、高障碍和已观测区域。
 class LocalMap:
     """First array index is local X. Only clear low obstacles with a low sightline."""
 
+    # 创建低障碍、高障碍、已观测三张同尺寸二维栅格。
     def __init__(self):
         self.low = np.zeros((N, N), np.uint8)
         self.walls = np.zeros_like(self.low)
         self.seen = np.zeros_like(self.low)
 
+    # 融合障碍/空闲点；空闲需多次观测才逐步清除之前的低障碍。
     def observe(self, pose, hits, free):
         # 低障碍采用多次空闲观测逐渐清除，避免遮挡导致物资从地图中突然消失。
         for points, occupied in ((free, False), (hits, True)):
@@ -202,6 +228,7 @@ class LocalMap:
             else:
                 self.low[key] -= self.low[key] > 0
 
+    # 用雷达更新墙体、高低障碍和可确认空闲的低位射线。
     def lidar(self, pose, cloud):
         high = cloud[cloud[:, 2] > .265, :2]
         idx = cells(transform(high, pose))
@@ -218,6 +245,7 @@ class LocalMap:
         # The centre of the robot has actually traversed this area.
         cv2.circle(self.seen, tuple(cells(pose[:2])[::-1]), 10, 1, -1)
 
+    # 按相机内参、安装姿态反投影采样深度图，提取箱顶、障碍和空闲点。
     def camera(self, pose, depth, k):
         """Axial depth in metres, camera mount from sensors.xacro."""
         d = depth[::5, ::5]
@@ -243,9 +271,11 @@ class LocalMap:
         self.observe(pose, hits, free)
         return True
 
+    # 供子类覆盖的箱顶观测接口；普通返程地图不需要跟踪物资。
     def observe_tops(self, pose, points, edge):
         """Optional box tracking in the pickup map."""
 
+    # 验证已走过的直退线段是否保持朝向、没有侧移且整条扫掠安全。
     def straight_retreat_clear(self, origin, pose, distance, *, release_front=False):
         """Check a slow reverse along an already travelled line, without turning."""
         if (not 0. < distance <= .65 or abs(wrap(pose[2] - origin[2])) > .02
@@ -261,9 +291,11 @@ class LocalMap:
             return self._swept_clear(poses, None, release_front=True)
         return self._swept_clear(poses, origin)
 
+    # 公开扫掠检查入口；正常行驶不启用直退特殊规则。
     def swept_clear(self, poses):
         return self._swept_clear(poses, None)
 
+    # 对每个预测车位检查已观测区和转向后的底盘、轮组、机械臂几何；任一碰撞返回 False。
     def _swept_clear(self, poses, retreat_origin, *, release_front=False):
         """Check the oriented base, wheels and raised arm along a manoeuvre."""
         # 35 mm 用于补偿栅格取整和扫掠采样间隔；车体、车轮、机械臂分开检查。
@@ -285,6 +317,7 @@ class LocalMap:
         # Restrict point checks to the swept bounding box.
         lo = np.maximum(indices.min(axis=0) - 29, 0)
         hi = indices.max(axis=0) + 30
+        # 低障碍检查车体和车轮，高障碍还检查举起的机械臂；每种几何使用独立净空。
         for layer, tall in ((self.low, False), (self.walls, True)):
             sub = layer[lo[0]:hi[0], lo[1]:hi[1]]
             points = xy(np.argwhere(sub) + lo)
@@ -335,7 +368,9 @@ class LocalMap:
                         return False
         return True
 
+    # 输出当前车心与最近障碍的距离（诊断文字，不代替扫掠检查）。
     def clearance(self, pose):
+        # 计算指定障碍层最靠近车心的点，仅用于诊断。
         def nearest(layer):
             points = xy(np.argwhere(layer))
             if not len(points):
@@ -343,11 +378,14 @@ class LocalMap:
             return f'{np.linalg.norm(points - pose[:2], axis=1).min() * 100:.1f} cm'
         return f'车心至低障碍 {nearest(self.low)}，至高障碍 {nearest(self.walls)}'
 
+    # 膨胀已观测掩码，填补相邻传感器射线的小空隙。
     def known(self):
         # Bridge gaps between adjacent sensor rays.
         return cv2.dilate(self.seen, np.ones((7, 7), np.uint8))
 
+    # 根据高低障碍距离变换及已观测区域，生成 A* 的保守可通行栅格。
     def traversable(self):
+        # OpenCV 距离变换得到每个空格至障碍格的距离，再乘栅格分辨率换为米。
         def distance(layer):
             return cv2.distanceTransform((layer == 0).astype(np.uint8), cv2.DIST_L2, 5) * RES
         # Raised arm projects beyond the front bumper at wall height.
@@ -357,6 +395,7 @@ class LocalMap:
         return ok
 
 
+# 检查直线路径覆盖的所有格子，包括对角交叉的两个邻格，防止切角。
 def clear_line(grid, a, b):
     """Supercover check, including both cells at diagonal crossings."""
     delta = np.subtract(b, a)
@@ -366,6 +405,7 @@ def clear_line(grid, a, b):
     return (grid[x, y] & grid[x, v] & grid[u, y] & grid[u, v]).all()
 
 
+# A* 以八邻域、实际路径代价 g 与欧氏启发 h 搜索；成功后检查直线、简化折线路径。
 def plan(grid, start, goal=GOAL):
     """八邻域 A* 搜索，再以碰撞检测为条件缩短折线路径。"""
     if not grid[goal] or not grid[start]:
@@ -385,6 +425,7 @@ def plan(grid, start, goal=GOAL):
     else:
         return []
     # 优先队列记录 f = g + h，g 为已走的代价，h 为到目标的欧氏距离估计。
+    # 堆中按 f=g+h 最小优先取点；parent 用来在抵达目标后回溯。
     queue = [(0., 0., start)]
     cost = {start: 0.}
     parent = {}
@@ -425,9 +466,11 @@ def plan(grid, start, goal=GOAL):
     return []
 
 
+# 在实际位姿下生成返程/入位线速度、角速度；本类返回指令，交调用方发布。
 class ReturnController:
     """执行路径跟踪，发布每次运动指令前复核剩余路线及转向扫掠。"""
 
+    # 记录目标车位和朝向、路径、重规划状态及进展计数。
     def __init__(self, home_yaw, goal_xy=(0., 0.)):
         self.goal_xy = np.array(goal_xy)
         self.goal_cell = tuple(cells(goal_xy))
@@ -443,11 +486,13 @@ class ReturnController:
         self.blocked = False
         self.standoff = 0.
 
+    # 将控制器标记为受阻并返回零速度。
     def stop(self, reason):
         self.blocked = True
         self.state = reason
         return 0., 0.
 
+    # 清空失效路径并允许停车重规划；同位姿重复失败则终止。
     def invalidate_route(self, pose, reason):
         """Permit one replan at a pose; return an actual failure if it repeats."""
         self.path = []
@@ -459,6 +504,7 @@ class ReturnController:
         self.state = reason + '，停车'
         return 0., 0.
 
+    # 枚举转向-直行-转向和后方站位，逐段检查扫掠，给出安全最终入位指令。
     def park(self, world, pose, pivot, offset, goal):
         """Check turn-drive-turn paths, including a straight final approach."""
         x, y, yaw = pose
@@ -525,6 +571,7 @@ class ReturnController:
                 return v, w
         return None
 
+    # 每次导航调用的入口；跟踪实测进展，长时间不动则停车并交外层重规划。
     def command(self, world, pose, offset=0., *, direct_only=False, prefer_direct=False):
         motion = self._command(world, pose, offset, direct_only=direct_only, prefer_direct=prefer_direct)
         if self.blocked or self.state == '到位':
@@ -541,6 +588,7 @@ class ReturnController:
                 return self.stop('连续控制未取得位置或朝向进展，已停车重新选择路线')
         return motion
 
+    # 优先检查直接入位；必要时采用 A*，在输出速度前检查真实转向和指令扫掠。
     def _command(self, world, pose, offset, *, direct_only=False, prefer_direct=False):
         self.blocked = False
         x, y, yaw = pose
@@ -579,6 +627,7 @@ class ReturnController:
             return self.stop('转向或行驶净空不足')
         return v, w
 
+    # 生成/复核 A* 路径，跟踪下一拐点并输出限速比例控制。
     def follow(self, grid, pose, pivot):
         x, y, yaw = pose
         start = tuple(cells((x, y)))
@@ -587,6 +636,7 @@ class ReturnController:
         if not all(0 <= i < N for i in start) or not grid[start]:
             return self.stop('车身周围净空不足，无法安全转向')
 
+        # 检查车心直达拐点，或经真实转心两段可达，防止转向时穿过障碍拐角。
         def reachable(point):
             # The axle can round a bend before the centre has line of sight
             # to the next waypoint. Check both legs, never cut the corner.
@@ -596,6 +646,7 @@ class ReturnController:
             return (all(0 <= i < N for i in axle) and clear_line(grid, start, axle)
                     and clear_line(grid, axle, point))
 
+        # 每周期复核已规划的剩余线段，障碍改变不能继续盲走。
         if self.path and (not reachable(self.path[0]) or not all(
                 clear_line(grid, a, b) for a, b in zip(self.path, self.path[1:]))):
             return self.invalidate_route(pose, '路线受阻')

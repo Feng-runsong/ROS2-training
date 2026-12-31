@@ -1,3 +1,6 @@
+# 【文件职责】安装检测、定位、对准、返程脚本、模型及 launch。
+# 【调用时机】colcon build --symlink-install 时由 CMake 执行。
+# 【输入与输出】PROGRAMS 安装为 ros2 run 可执行入口，FILES 安装导航/运行器模块供导入。
 cmake_minimum_required(VERSION 3.8)
 project(training_vision)
 

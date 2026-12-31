@@ -1,3 +1,6 @@
+# 【文件职责】A2 超时停车独立验收脚本，用实际轮式里程计判断控制器是否在不再收到速度时停车。
+# 【调用时机】A2 面板复用 StopCheck，或启动仿真、遥控后直接执行本脚本；只轻点一次 i 后松手。
+# 【输入与输出】订阅 /diff_drive_controller/cmd_vel 和 odom，使用仿真时间输出 PASS/CHECK；不发布运动指令。
 """Measure the stop after the last forward command. Never publish commands."""
 import math
 import time
@@ -8,11 +11,14 @@ from nav_msgs.msg import Odometry
 from rclpy.qos import qos_profile_sensor_data
 
 
+# 统一仿真时间戳为浮点秒。
 def stamp(msg):
     return msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
 
 
+# 单轮超时停车状态机，记录最后一次前进指令、运动证据和停车区间。
 class StopCheck:
+    # 初始化未开始状态，清空上一轮信息。
     def __init__(self, verbose=True):
         self.verbose = verbose
         self.start = None
@@ -23,6 +29,7 @@ class StopCheck:
         self.still_since = None
         self.result = None
 
+    # 仅接受同一前进指令；显式零速、变向或乱序使测试无效，重发前进时重新计时。
     def command(self, msg):
         if self.result:
             return
@@ -49,6 +56,7 @@ class StopCheck:
             print(f'cmd_vel #{self.count}: t={t:.3f} s, forward={v:.3f} m/s. '
                   'Release i and wait.', flush=True)
 
+    # 收到里程计后验证先实际运动、再持续 0.15 s 停稳；首个稳定停车点须在 0.45~0.90 s。
     def odom(self, msg):
         if self.result or self.start is None:
             return
@@ -83,6 +91,7 @@ class StopCheck:
             self.still_since = None
 
 
+# 监听两个话题及发布者数，等待一次有效停车测量并返回验收退出码。
 def main():
     rclpy.init()
     node = rclpy.create_node('check_teleop_stop')

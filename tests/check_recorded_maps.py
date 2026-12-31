@@ -1,3 +1,6 @@
+# 【文件职责】加载真实受阻时保存的 npz 栅格及位姿扰动，离线回放脱困与入位过程。
+# 【调用时机】加载 ROS 与视觉环境后用 python tests/check_recorded_maps.py 执行独立检查。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """Replay real observed planning-failure maps and measured-pose perturbations offline."""
 import math
 

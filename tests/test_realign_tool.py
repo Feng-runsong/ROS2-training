@@ -1,3 +1,6 @@
+# 【文件职责】测试视觉微调的箱顶净空、三维点时效与身份、唯一新帧、传感器暂停和障碍互锁。
+# 【调用时机】加载 ROS 与视觉环境后，通过 python -m unittest discover -s tests -v 收集此模块。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """Offline RGB-D and control checks for the post-return approach."""
 import math
 from pathlib import Path

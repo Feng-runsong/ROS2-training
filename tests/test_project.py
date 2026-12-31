@@ -1,3 +1,6 @@
+# 【文件职责】综合检查机器人模型/关节限位、传感器隔离、真实权重抽检、定位、对准、停车等基础行为。
+# 【调用时机】加载 ROS 与视觉环境后，通过 python -m unittest discover -s tests -v 收集此模块。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """Offline checks with real ROS message types, no discovery or robot motion."""
 import signal
 import sys

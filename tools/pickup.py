@@ -1,3 +1,6 @@
+# 【文件职责】A4 和 B1 的吸取流程：接近、吸取姿态、停稳、打开吸盘并等待密封。
+# 【调用时机】固定抓取工位或 B1 对准六帧通过后，操作者按 g（或独立执行本脚本）。
+# 【输入与输出】使用 /arm_controller/follow_joint_trajectory、/joint_states、/suction/set 与 /suction/sealed；不自动抬升。
 """A4: approach an aligned box, settle, then enable suction. No automatic lift."""
 import argparse
 import sys
@@ -17,6 +20,7 @@ from arm_pose import POSE_LABELS, joint_report, make_goal, report_gap, trajector
 from demo_steps import next_step
 
 
+# 依据关节名比较角度和速度，缺失、NaN 或未达容差都不算停稳。
 def settled_at(msg, targets):
     """Match by name, reject absent feedback and NaNs."""
     joints = {n: (p, v) for n, p, v in zip(msg.name, msg.position, msg.velocity)}
@@ -24,7 +28,9 @@ def settled_at(msg, targets):
                and abs(joints[n][1]) <= 0.01 for n, target in targets.items())
 
 
+# 将轨迹 Action 客户端、密封订阅和吸盘 Service 客户端封装为流程。
 class Pickup:
+    # 创建 ROS 订阅与两个控制客户端。
     def __init__(self, node):
         self.node = node
         self.sealed = None
@@ -39,9 +45,11 @@ class Pickup:
         self.valve = node.create_client(SetBool, '/suction/set')
         self.arm = ActionClient(node, FollowJointTrajectory, '/arm_controller/follow_joint_trajectory')
 
+    # 接收并保存吸盘是否实际密封。
     def on_seal(self, msg):
         self.sealed = msg.data
 
+    # 关节反馈回调；连续 0.2 s 的有效位置和速度才确认停稳。
     def on_joint(self, msg):
         # 关节同时满足位置和速度阈值，且连续 0.2 秒，才确认停稳。
         self.latest_joint = msg
@@ -56,6 +64,7 @@ class Pickup:
         self.last_ns = ns
         self.ready = self.since is not None and ns - self.since >= 200_000_000
 
+    # 在超时时间内 spin_once 处理回调，直到条件成立。
     def wait(self, condition, label, timeout=8):
         deadline = time.monotonic() + timeout
         while not condition():
@@ -63,15 +72,18 @@ class Pickup:
                 raise RuntimeError(f'超时：{label}。请检查仿真和节点状态。')
             rclpy.spin_once(self.node, timeout_sec=0.1)
 
+    # 等待异步 Future 完成后取结果。
     def result(self, future, label, timeout=8):
         self.wait(future.done, label, timeout)
         return future.result()
 
+    # 调用 SetBool 请求开/关吸盘；请求成功不代表真实密封。
     def suction(self, enabled):
         response = self.result(self.valve.call_async(SetBool.Request(data=enabled)), '/suction/set')
         if not response.success:
             raise RuntimeError(response.message)
 
+    # 发送指定预设轨迹并等待 Action；取消或异常时尝试取消目标，失败不继续。
     def move(self, name):
         print(f'【轨迹目标】{POSE_LABELS[name]}（{name}），计划执行时间 5 秒', flush=True)
         goal = FollowJointTrajectory.Goal()
@@ -96,6 +108,7 @@ class Pickup:
         print(f'{POSE_LABELS[name]} {trajectory_result("SUCCEEDED", 0)}', flush=True)
         return goal.trajectory
 
+    # 处理异常退出，尝试等待目标接受后调用 cancel_goal_async。
     def cancel_motion(self, pending):
         if not pending.done():
             rclpy.spin_until_future_complete(self.node, pending, timeout_sec=1.)
@@ -110,6 +123,7 @@ class Pickup:
                 return
         print('未确认取消轨迹，请检查机械臂是否停稳。', flush=True)
 
+    # 从轨迹末点取得目标，等待实际反馈证实停稳。
     def settle(self, trajectory, name):
         self.since = self.last_ns = None
         self.ready = False
@@ -117,6 +131,7 @@ class Pickup:
         self.wait(lambda: self.ready, f'四关节在 {POSE_LABELS[name]} 停稳')
         print(joint_report(self.latest_joint, self.targets), flush=True)
 
+    # 按顺序移动和确认吸附状态；达到密封才算抓取成功，抬升由人执行。
     def run(self):
         self.wait(lambda: self.sealed is not None, '初始密封反馈')
         if self.sealed:
@@ -137,6 +152,7 @@ class Pickup:
         print('sealed: true，保持抓取姿态，未执行抬升。', flush=True)
 
 
+# 解析演示参数，执行抓取、异常处理及 ROS 清理。
 def main(argv=()):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--demo', choices=('a4', 'b1'), help='演示阶段，用于输出下一步提示')

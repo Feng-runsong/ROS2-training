@@ -1,3 +1,6 @@
+# 【文件职责】比较 HSV、不同 YOLO 架构、现役 V4 和 V5 候选的公平评测入口。
+# 【调用时机】在选型训练或 V5 等预算训练结束后执行；历史指标保存在 training_records。
+# 【输入与输出】读数据划分、模型权重，复用固定阈值匹配；额外用 Ultralytics 计算 AP，输出逐类 CSV、可选逐图结果与示例。
 """在 B1 已留出的图像上比较 HSV、三种同预算 YOLO 和现役 V4。"""
 import argparse
 import csv
@@ -21,17 +24,21 @@ ROOT = Path(__file__).resolve().parents[1]
 MODELS = ('hsv', 'yolov8n', 'yolo11n', 'yolo11s', 'v4')
 
 
+# 将传统 HSV 输出包装为与 Ultralytics Results 兼容的格式，复用相同评分流程。
 class HsvPredictor:
     """提供与 YOLO 相同的框格式，以复用项目的一对一评分及计时程序。"""
 
+    # 保存 HsvCargo 检测器实例。
     def __init__(self, detector):
         self.detector = detector
 
+    # 把传统检测框转换为 Torch Tensor 与 Results 对象。
     def predict(self, image, **_):
         boxes = torch.from_numpy(self.detector.detect(image))
         return [Results(image, path='', names=dict(enumerate(NAMES)), boxes=boxes)]
 
 
+# 从指定数据划分读取原图及 YOLO 标注，转成评估框结构。
 def read_frames(data, split):
     frames = []
     for path in sorted((data / 'images' / split).glob('*.jpg')):
@@ -47,6 +54,7 @@ def read_frames(data, split):
     return frames
 
 
+# 调用 Ultralytics 验证器评估 mAP50、mAP50-95（区别于固定 conf 工作点）。
 def measure_ap(model, data, split, name, out_dir, device):
     # 单张输入配合矩形预处理，保留与部署相同的尺寸和跨类 NMS。
     config = yaml.safe_load((data / 'data.yaml').read_text())
@@ -66,6 +74,7 @@ def measure_ap(model, data, split, name, out_dir, device):
     return float(metrics.box.map50), float(metrics.box.map)
 
 
+# 解析模型与数据划分，组织评测指标、耗时、原图示例和输出路径。
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runs', type=Path, default=ROOT / 'runs/detect/b1_selection')

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# 【文件职责】早期 YOLO11n V2 基线训练
+# 【调用时机】恢复 datasets/cargo 后手动运行，传入本地 yolo11n.pt。
+# 【输入与输出】原数据集训练 60 轮，输出 runs/detect/b1_v2。
 set -eu
 cd "$(dirname "$0")/.."
 export YOLO_OFFLINE=true

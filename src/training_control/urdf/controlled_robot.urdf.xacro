@@ -1,4 +1,7 @@
 <?xml version="1.0"?>
+<!-- 【文件职责】受控机器人完整描述：引用本体模型，声明 ros2_control 硬件命令/状态接口并加载仿真插件。 -->
+<!-- 【调用时机】control.launch.py 将此文件传给 sim.launch.py，Xacro 转成 URDF 后生成机器人。 -->
+<!-- 【输入与输出】四轮 velocity 命令和 position/velocity 状态，四臂关节 position 命令；dataset 为 true 时才加载标注相机。 -->
 <robot name="training_robot"
        xmlns:xacro="http://www.ros.org/wiki/xacro">
 
@@ -8,6 +11,7 @@
   <xacro:include filename="$(find training_description)/urdf/platform.xacro"/>
   <xacro:training_platform with_sensors="$(arg sensors)"/>
 
+  <!-- 轮子的控制接口：写入角速度，读取角度与角速度反馈。 -->
   <xacro:macro name="wheel_control" params="name">
     <joint name="${name}">
       <command_interface name="velocity"/>
@@ -17,6 +21,7 @@
   </xacro:macro>
 
 
+  <!-- 机械臂位置控制接口，初始关节角为 0。 -->
   <xacro:macro name="arm_control" params="name">
     <joint name="${name}">
       <command_interface name="position"/>
@@ -27,6 +32,7 @@
     </joint>
   </xacro:macro>
 
+  <!-- Gazebo 仿真硬件系统，将 ROS 控制接口连接到模拟关节。 -->
   <ros2_control name="GazeboSimSystem" type="system">
     <hardware>
       <plugin>gz_ros2_control/GazeboSimSystem</plugin>
@@ -45,6 +51,7 @@
 
   </ros2_control>
 
+  <!-- 加载 gz_ros2_control 系统插件，并传入控制器 YAML。 -->
   <gazebo>
     <plugin filename="libgz_ros2_control-system.so"
             name="gz_ros2_control::GazeboSimROS2ControlPlugin">
@@ -52,6 +59,7 @@
     </plugin>
   </gazebo>
 
+  <!-- 仅数据采集开启真值框相机，B1 正式控制不使用该真值接口。 -->
   <xacro:if value="$(arg dataset)">
     <gazebo reference="camera_link">
       <sensor name="annotation_camera" type="boundingbox_camera">

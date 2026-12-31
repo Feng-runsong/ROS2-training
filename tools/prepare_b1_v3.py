@@ -1,3 +1,6 @@
+# 【文件职责】将早期 cargo 与 wide 样本合并为 V3，按照已有分组保留评估集合。
+# 【调用时机】V3 采集结束后运行；prepare_b1_v4.py 复用 merge 函数。
+# 【输入与输出】读原数据集 YAML 和图片标签；核查重复后生成新数据集目录，原数据不覆盖。
 """Merge new Gazebo training frames, preserving validation and reserved test images."""
 from hashlib import sha256
 from pathlib import Path
@@ -7,6 +10,7 @@ import cv2
 import yaml
 
 
+# 指定原数据组与 wide 新图的位置，再调用 merge。
 def prepare():
     base = Path('datasets/cargo')
     wide = Path('datasets/wide')
@@ -20,6 +24,7 @@ def prepare():
     ])
 
 
+# 逐组复制图与标签，检查像素/文件问题并生成新的 data.yaml。
 def merge(dest, config, groups):
     seen = {}
     pairs = []

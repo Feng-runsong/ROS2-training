@@ -1,3 +1,6 @@
+# 【文件职责】B1 训练数据基础采集工具，从 Gazebo 原始 RGB 和标注相机获取配对样本，转换为 YOLO 标签。
+# 【调用时机】开启 sensors:=true dataset:=true 的仿真后运行；batch_collect 和 collect_b1_v5 导入 Collector/convert。
+# 【输入与输出】订阅 Gazebo Transport 原图及 2D 真值框，输出 BGR 原图、标注预览和归一化 txt 标签；真值仅用于采集，不进入控制。
 import time
 import threading
 from collections import deque
@@ -14,12 +17,15 @@ from gz.msgs10.annotated_axis_aligned_2d_box_v_pb2 import (
 CLASSES = ["food", "tool", "instrument", "medicine"]
 
 
+# 将 Gazebo 消息时间戳换算为秒。
 def stamp(msg):
     t = msg.header.stamp
     return t.sec + t.nsec * 1e-9
 
 
+# 订阅原图和真值框，使用线程锁维护两条消息缓存。
 class Collector:
+    # 创建 Gazebo Transport Node、图片与标注缓存并订阅。
     def __init__(self):
         self.node = Node()
         self.images = deque(maxlen=30)
@@ -34,14 +40,17 @@ class Collector:
             "/training/annotations", self.on_boxes
         )
 
+    # 接收 RGB 图像并追加到线程安全缓存。
     def on_image(self, msg):
         with self.lock:
             self.images.append(msg)
 
+    # 接收标注框并保存时间戳。
     def on_boxes(self, msg):
         with self.lock:
             self.boxes.append(msg)
 
+    # 等待原始图像与标注的同/近时间消息配对，超时则报错。
     def capture(self, timeout=15):
         deadline = time.monotonic() + timeout
 
@@ -62,6 +71,7 @@ class Collector:
         raise RuntimeError("Timed out waiting for synchronized data")
 
 
+# 转换图像格式和原始框，生成 YOLO 的类别、归一化中心宽高及标注预览。
 def convert(img, annotations):
     w, h = img.width, img.height
     rows = np.frombuffer(img.data, dtype=np.uint8)

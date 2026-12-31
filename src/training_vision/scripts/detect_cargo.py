@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# 【文件职责】YOLO 物资检测 ROS 节点（CargoDetector），识别 food、tool、instrument、medicine 四类物资。
+# 【调用时机】由 B1 启动或 vision.launch.py 启动；每收到新的 RGB 图像，ROS 回调 image_callback。
+# 【输入与输出】订阅 /training/camera/image；发布 /vision/detections（二维框、类别、置信度）和 /vision/image（已标框预览）。默认 V5n，640 输入，conf=0.35。
 
 from pathlib import Path
 
@@ -17,6 +20,7 @@ from cv_bridge import CvBridge
 from ultralytics import YOLO
 
 
+# 依据用户参数和 CUDA 可用性选择推理设备；指定不可用的 GPU 时明确报错。
 def select_device(requested):
     """自动优先使用 CUDA，纯 CPU 环境也可运行四类物资检测。"""
     if requested == 'auto':
@@ -26,8 +30,10 @@ def select_device(requested):
     return requested
 
 
+# 继承 rclpy Node，持有 YOLO 模型和图像订阅/发布接口。
 class CargoDetector(Node):
 
+    # 节点创建时执行一次；加载权重、检查四类标签、创建 CvBridge、订阅与发布者。
     def __init__(self):
         super().__init__('cargo_detector')
 
@@ -44,6 +50,7 @@ class CargoDetector(Node):
         self.half = self.declare_parameter('half', False).value
         if self.half and self.device == 'cpu':
             raise RuntimeError('FP16 requires CUDA. Remove --half.')
+        # 允许参数传入候选权重；检查权重存在且类别集合正确，防止误用 COCO 通用模型。
         weights = Path(self.get_parameter('model').value).expanduser()
         if not weights.is_file():
             raise FileNotFoundError(f'Missing YOLO weights: {weights}')
@@ -65,6 +72,7 @@ class CargoDetector(Node):
 
         self.get_logger().info(f'Cargo detector ready: {weights}, device={self.device}, imgsz={self.imgsz}, half={self.half}')
 
+    # 每帧推理入口；ROS Image 转 BGR -> YOLO -> Detection2DArray -> 发布预览。
     def image_callback(self, msg):
         image = self.bridge.imgmsg_to_cv2(
             msg, desired_encoding='bgr8'
@@ -85,6 +93,7 @@ class CargoDetector(Node):
         detections = Detection2DArray()
         detections.header = msg.header
 
+        # Ultralytics xyxy 为像素角点；ROS 检测消息使用中心、宽高及类别分数，需在这里转换格式。
         for box in result.boxes:
             x1, y1, x2, y2 = box.xyxy[0].tolist()
 
@@ -108,6 +117,7 @@ class CargoDetector(Node):
 
         self.det_pub.publish(detections)
 
+        # 预览只显示检测器同一帧的画框，不将上一帧检测叠到新图。
         annotated = self.bridge.cv2_to_imgmsg(
             result.plot(), encoding='bgr8'
         )
@@ -116,6 +126,7 @@ class CargoDetector(Node):
         self.image_pub.publish(annotated)
 
 
+# ROS 节点入口；委托 vision_runner 安全启动、循环处理回调及退出。
 def main():
     run_vision_node(CargoDetector)
 

@@ -1,3 +1,6 @@
+# 【文件职责】测试基础视觉搜索的转向取得目标、目标丢失、重新确认及停止条件。
+# 【调用时机】加载 ROS 与视觉环境后，通过 python -m unittest discover -s tests -v 收集此模块。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """Offline closed-loop scenarios for the opt-in Gazebo target search."""
 import math
 from pathlib import Path

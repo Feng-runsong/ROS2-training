@@ -1,3 +1,6 @@
+# 【文件职责】以构造的仿真位姿验证箱顶间隙诊断的合法几何、歧义和超时行为。
+# 【调用时机】加载 ROS 与视觉环境后，通过 python -m unittest discover -s tests -v 收集此模块。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """Offline geometry checks for the read-only A4 diagnostic."""
 import math
 from pathlib import Path

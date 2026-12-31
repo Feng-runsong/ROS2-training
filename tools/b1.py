@@ -1,3 +1,6 @@
+# 【文件职责】正式 B1 工位菜单：选择 1~8 对象，组织检测、仿真和后续自主动作为同一次会话。
+# 【调用时机】demo.py b1 校验权重后 exec 本脚本；也可直接执行 python3 tools/b1.py 3。
+# 【输入与输出】读 field.yaml 与 seed，确定目标类别和 cargo 编号；调用 b1.launch.py（全程检测）或 control.launch.py，导向 return_pickup。
 """Choose a B1 station before starting Gazebo. Never control the arm or suction."""
 import argparse
 import os
@@ -11,6 +14,7 @@ from realign_tool import TARGETS, preview_enabled
 from demo_steps import next_step
 
 
+# 解析工位/权重/分辨率/置信度参数，显示菜单并根据选项启动仿真；--guide 委托 demo.run_launch。
 def main(argv=None):
     parser = argparse.ArgumentParser(description='选择工位，在目标箱前启动 B1 仿真')
     parser.add_argument('station', nargs='?', type=int, choices=range(1, 9))
@@ -45,11 +49,13 @@ def main(argv=None):
             station = int(value)
         else:
             print('编号无效，请输入 1 到 8 之间的整数。')
+    # 工位从 1 开始，列表从 0 开始；同一个序号对应 cargo_(station-1)。
     target = (near + far)[station - 1]
     print(f'已选 {station} 号，{TARGETS[target]}，cargo_{station - 1}。')
     if station >= 5:
         print('小车位于两排之间，车后有箱子，手动偏移时请留意车尾。')
     launch = ['ros2', 'launch']
+    # 使用专用虚拟环境运行全程检测；--shared-yolo 表示后续流程复用这一个检测器。
     if preview:
         if not os.access(Path.home() / '.venvs/ros-yolo/bin/python', os.X_OK):
             parser.error('未找到 ~/.venvs/ros-yolo/bin/python，请配置视觉环境或加 --no-preview')
@@ -65,6 +71,7 @@ def main(argv=None):
         option = '--no-preview'
     launch += ['sensors:=true', f'spawn:={station}', f'seed:={args.seed}']
     next_code = f'~/.venvs/ros-yolo/bin/python tools/return_pickup.py --target {target} {option}'
+    # 单终端导览启动后等待控制器和检测器就绪，才展示操作菜单。
     if args.guide:
         # 导览模式在三个控制器和检测节点就绪后再输出命令。
         from demo import run_launch

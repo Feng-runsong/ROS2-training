@@ -1,3 +1,6 @@
+# 【文件职责】测试正式 B1 的完整对准交接、倒车恢复、暂停和取消；对准不触发自动抓取。
+# 【调用时机】加载 ROS 与视觉环境后，通过 python -m unittest discover -s tests -v 收集此模块。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """Check that returning and aligning never trigger a grasp without ROS discovery or actuation."""
 from contextlib import nullcontext
 from math import pi
@@ -80,6 +83,7 @@ class ReturnPickupTests(unittest.TestCase):
         n.publish.assert_called_with()
         return n
 
+    # 短时雷达断流应停车，恢复并停稳后重新检查当前退路，最后到达可行面。
     def test_one_r_resumes_after_short_lidar_gap_and_reaches_face(self):
         n = self.interrupted_retreat()
         plan = n.controller
@@ -102,6 +106,7 @@ class ReturnPickupTests(unittest.TestCase):
             self.fail(plan.state)
         self.assertEqual(plan.state, '到位')
 
+    # 已经实际退过的距离不能再计入剩余来路；关注传给重规划的可用距离，而非强制 4 cm 离散候选减少。
     def test_retry_after_partial_reverse_only_counts_remaining_forward_leg(self):
         n = self.interrupted_retreat()
         old_plan = n.controller
@@ -132,6 +137,7 @@ class ReturnPickupTests(unittest.TestCase):
         self.assertLessEqual(distance + .02, remaining)
         self.assertTrue(n.map.straight_retreat_clear(origin, origin, distance + .02))
 
+    # 传感器恢复后必须重新检查后方障碍，而不是继续使用旧的可行判断。
     def test_recovery_rechecks_rear_before_motion(self):
         n = self.interrupted_retreat()
         mapped_box(n.map, .65, -1.44)
@@ -142,6 +148,7 @@ class ReturnPickupTests(unittest.TestCase):
         self.assertTrue(n.controller.blocked)
         n.publish.assert_called_with()
 
+    # 多个传感器轮流故障不能延长暂停时间，也不能恢复过期手动命令。
     def test_sensor_switch_does_not_extend_pause_or_resume_manual_motion(self):
         n = self.interrupted_retreat()
         self.tick(3.7, stale='深度图')

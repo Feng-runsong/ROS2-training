@@ -1,11 +1,16 @@
 <?xml version="1.0"?>
+<!-- 【文件职责】机器人机械结构宏：定义底盘、四轮、四自由度机械臂、吸盘以及可选传感器。 -->
+<!-- 【调用时机】training_robot.urdf.xacro 和 controlled_robot.urdf.xacro 引用；仿真启动时由 Xacro 展开。 -->
+<!-- 【输入与输出】输出 link、joint、惯量、碰撞几何、TF 关系和吸盘插件配置。 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:include filename="sensors.xacro"/>
 
+  <!-- 轮半径、轮宽、前后/左右轮轴坐标；这些尺寸须与差速运动学和扫掠模型一致。 -->
   <xacro:property name="wheel_radius" value="0.07"/>
   <xacro:property name="wheel_width" value="0.04"/>
   <xacro:property name="wheel_x" value="0.185"/>
   <xacro:property name="wheel_y" value="0.15"/>
+  <!-- 均匀长方体的惯量计算（kg·m²），供模拟物理动力学。 -->
   <xacro:macro name="box_inertia" params="mass x y z xyz:='0 0 0'">
     <inertial>
       <origin xyz="${xyz}"/>
@@ -14,13 +19,16 @@
                iyy="${mass*(x*x+z*z)/12}" iyz="0" izz="${mass*(x*x+y*y)/12}"/>
     </inertial>
   </xacro:macro>
+  <!-- 用固定关节建立不可活动的坐标系关系。 -->
   <xacro:macro name="fixed" params="name parent child xyz rpy:='0 0 0'">
     <joint name="${name}" type="fixed"><parent link="${parent}"/><child link="${child}"/><origin xyz="${xyz}" rpy="${rpy}"/></joint>
   </xacro:macro>
+  <!-- 同时定义外观和碰撞体。 -->
   <xacro:macro name="box" params="size xyz color">
     <visual><origin xyz="${xyz}"/><geometry><box size="${size}"/></geometry><material name="paint"><color rgba="${color}"/></material></visual>
     <collision><origin xyz="${xyz}"/><geometry><box size="${size}"/></geometry></collision>
   </xacro:macro>
+  <!-- 本体宏入口：base_footprint 是地面底盘参考系，base_link 为实体。 -->
   <xacro:macro name="training_platform" params="with_sensors:=false">
     <link name="base_footprint"/>
     <link name="base_link">
@@ -29,6 +37,7 @@
     </link>
     <xacro:fixed name="body_joint" parent="base_footprint" child="base_link" xyz="0 0 0.17"/>
 
+    <!-- 用同一宏创建连续旋转轮关节、圆柱轮和摩擦参数，再按四个位置展开。 -->
     <xacro:macro name="wheel" params="side x y">
       <link name="${side}_wheel_link">
         <visual>
@@ -56,6 +65,7 @@
       <xacro:box_inertia mass="0.10" x="0.058" y="0.060" z="0.022" xyz="0 0 0.011"/>
     </link>
     <xacro:fixed name="arm_mount_joint" parent="base_link" child="arm_mount" xyz="0.215 0 0.09"/>
+    <!-- 旋转关节包含父子连杆、旋转轴、角度/速度/力矩限位。 -->
     <xacro:macro name="arm_joint" params="number parent child xyz axis lower upper">
       <joint name="arm_${number}_joint" type="revolute">
         <parent link="${parent}"/><child link="${child}"/><origin xyz="${xyz}"/>
@@ -83,6 +93,7 @@
     <xacro:arm_joint number="2" parent="shoulder" child="upper_arm" xyz="0 0 0.0595" axis="0 1 0" lower="-1.5" upper="1.5"/>
     <xacro:arm_joint number="3" parent="upper_arm" child="forearm" xyz="0.024 0 0.128" axis="0 1 0" lower="-1.5" upper="1.4"/>
     <xacro:arm_joint number="4" parent="forearm" child="wrist" xyz="0.124 0 0" axis="0 1 0" lower="-1.7" upper="1.97"/>
+    <!-- 机械臂末端吸盘口；保持固定关节以便 Gazebo 吸盘插件定位该 link。 -->
     <link name="suction_tip">
       <visual><origin xyz="-0.014 0 0" rpy="0 ${pi/2} 0"/><geometry><cylinder radius="0.031" length="0.027"/></geometry><material name="cup"><color rgba="0.17 0.26 0.28 1"/></material></visual>
       <collision><origin xyz="-0.014 0 0" rpy="0 ${pi/2} 0"/><geometry><cylinder radius="0.029" length="0.024"/></geometry></collision>
@@ -91,6 +102,7 @@
     <xacro:fixed name="suction_tip_joint" parent="wrist" child="suction_tip" xyz="0.12 0 0"/>
     <gazebo reference="suction_tip_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
 
+    <!-- 仅视觉和采集等需要时挂载 RGB-D 相机及雷达。 -->
     <xacro:if value="${with_sensors}">
       <xacro:training_sensors/>
     </xacro:if>

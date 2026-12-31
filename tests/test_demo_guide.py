@@ -1,3 +1,6 @@
+# 【文件职责】测试阶段交接、V5n 校验、就绪判断、逐步确认和日志提示。
+# 【调用时机】加载 ROS 与视觉环境后，通过 python -m unittest discover -s tests -v 收集此模块。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """演示提示的回归测试：成功才交接下一阶段，不启动真实控制器。"""
 from contextlib import redirect_stdout
 from io import StringIO

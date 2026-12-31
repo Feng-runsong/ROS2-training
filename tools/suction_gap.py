@@ -1,3 +1,6 @@
+# 【文件职责】只读 Gazebo 验收诊断，测算实际吸盘口到物资箱顶的几何间隙。
+# 【调用时机】A4/B1 抓取或抬升后由 arm_pose/pickup 调用，亦可独立检查。
+# 【输入与输出】读取仿真里实体真实 Pose，计算箱体局部坐标和毫米间隙；仅显示，不用于算法控制。
 """Read-only A4 diagnostic for training_room. Never feed truth into control."""
 import argparse
 import math
@@ -14,6 +17,7 @@ HALF_BOX = 0.100
 PAD_RADIUS = 0.029
 
 
+# 解析 Gazebo 位姿消息并检查有限数与合法旋转。
 def pose(msg):
     p, q = msg.position, msg.orientation
     if not all(map(math.isfinite, (p.x, p.y, p.z, q.w, q.x, q.y, q.z))):
@@ -23,6 +27,7 @@ def pose(msg):
     return Pose3d(Vector3d(p.x, p.y, p.z), Quaterniond(q.w, q.x, q.y, q.z))
 
 
+# 寻找指定或符合条件的物资箱及吸盘实体，将吸盘转换到箱体局部系。
 def resolve_gap(frame, cargo):
     # SceneBroadcaster gives model poses in world and link poses in model.
     # A cargo has one body link at the model origin.
@@ -58,6 +63,7 @@ def resolve_gap(frame, cargo):
     return matches[0]
 
 
+# 核对吸盘法向、是否落在箱顶内及相对箱顶间隙。
 def gap_above(local):
     p = local.pos()
     gap = p.z() - HALF_BOX
@@ -70,10 +76,12 @@ def gap_above(local):
     return gap
 
 
+# 从诊断结果提取数值间隙。
 def measure(frame, cargo):
     return resolve_gap(frame, cargo)[1]
 
 
+# 格式化箱号、仿真时间与间隙是否在允许范围。
 def display(frame, cargo):
     cargo, gap = resolve_gap(frame, cargo)
     status = '范围内' if 0.001 <= gap <= 0.013 else '范围外'
@@ -83,6 +91,7 @@ def display(frame, cargo):
             f'  |  1–13 mm {status}')
 
 
+# 订阅 Gazebo 真值位姿流，限时测量并输出结果。
 def main():
     parser = argparse.ArgumentParser(description='显示吸盘口相对箱顶的法向间隙，仅用于仿真调试')
     parser.add_argument('--cargo', default='cargo_1', help='指定箱体编号，auto 自动查找吸盘口正对的箱顶')
@@ -90,6 +99,7 @@ def main():
     args = parser.parse_args()
     frames = queue.Queue(maxsize=1)
 
+    # Gazebo 位姿消息回调，将最新实体位姿交给验收诊断。
     def receive(msg):
         try:
             frames.put_nowait(msg)

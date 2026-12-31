@@ -1,3 +1,6 @@
+# 【文件职责】测试吸取仅在轨迹结束与停稳后开吸盘，失败不吸取，抬升与反馈正确。
+# 【调用时机】加载 ROS 与视觉环境后，通过 python -m unittest discover -s tests -v 收集此模块。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """Exercise the actual ROS message conversions without contacting Gazebo."""
 from pathlib import Path
 import subprocess

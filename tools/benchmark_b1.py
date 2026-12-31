@@ -1,3 +1,6 @@
+# 【文件职责】YOLO 检测基准评测：对同一图像进行推理、同类标注匹配、错误计数与耗时统计。
+# 【调用时机】训练后独立调用，compare_b1_selection.py 复用 evaluate。
+# 【输入与输出】输入模型、图片与真值框、推理尺寸/阈值/设备；输出各类 TP/FP/FN、P50/P95 耗时及可选逐图记录。
 """Compare B1 detectors on identical frames with deployed NMS and IoU >= 0.5."""
 import argparse
 import csv
@@ -14,6 +17,7 @@ from ultralytics.utils.metrics import box_iou
 NAMES = ('food', 'tool', 'instrument', 'medicine')
 
 
+# 先预热推理；对各帧执行部署 NMS 和置信度设置、以同类 IoU>=0.5 匹配标注，汇总检测结果和计时。
 def evaluate(model, frames, size, half, device, confidence, *, per_frame=None):
     options = dict(imgsz=size, device=device, half=half, conf=confidence,
                    agnostic_nms=True, verbose=False)
@@ -49,6 +53,7 @@ def evaluate(model, frames, size, half, device, confidence, *, per_frame=None):
     return counts, np.percentile(times, [50, 95]).round(2)
 
 
+# 解析权重、数据集和工作点参数，读取图片并输出 CSV 评测。
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('weights', nargs='+', type=Path)

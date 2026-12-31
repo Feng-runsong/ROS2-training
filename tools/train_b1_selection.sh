@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
+# 【文件职责】三种 YOLO 架构的同预算选型训练
+# 【调用时机】准备 V4 数据和本地通用权重后手动运行（不属于在线运行流程）。
+# 【输入与输出】相同训练/验证图、24 epochs、640、batch8、seed7、AdamW；候选权重与逐轮日志各存在独立实验目录。
 # 三种检测器使用同一训练预算。从独立目录中的 COCO 权重起步，按原验证集选择 best.pt。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# 解析给定的本地通用权重目录和新实验输出目录。
 weights=$(realpath "${1:?用法：bash tools/train_b1_selection.sh 通用权重目录 [新实验目录]}")
 run_dir=$(realpath -m "${2:-runs/detect/b1_selection}")
 for model in yolov8n yolo11n yolo11s; do
   test -s "$weights/$model.pt" || { echo "缺少通用权重 $weights/$model.pt" >&2; exit 1; }
 done
 mkdir -p "$(dirname "$run_dir")"
+# 必须创建新目录，避免覆盖以前的实验。
 mkdir "$run_dir" || { echo "请指定新的实验目录，保留已有结果。" >&2; exit 1; }
+# 不自动下载权重；为实验隔离配置和运行缓存。
 export YOLO_OFFLINE=true YOLO_CONFIG_DIR="$run_dir/config" MPLCONFIGDIR="$run_dir/matplotlib"
 export TQDM_DISABLE=1
 mkdir -p "$run_dir/data/images" "$run_dir/data/labels"

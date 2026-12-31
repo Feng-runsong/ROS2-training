@@ -1,4 +1,7 @@
 <?xml version="1.0"?>
+<!-- 【文件职责】原始机器人 URDF/Xacro 入口，只有本体与可选传感器，未接入 ros2_control。 -->
+<!-- 【调用时机】直接启动 training_bringup sim.launch.py 未指定其他模型时使用。 -->
+<!-- 【输入与输出】展开 platform.xacro；A2/A3/B1 使用 training_control 的 controlled_robot 模型。 -->
 <robot name="training_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:arg name="sensors" default="false"/>
   <xacro:include filename="platform.xacro"/>

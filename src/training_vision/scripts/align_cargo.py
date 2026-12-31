@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# 【文件职责】基础视觉闭环对准节点，另含可选的转动搜索；与正式 B1 的避障选面微调流程区别使用。
+# 【调用时机】手动运行 ros2 run training_vision align_cargo 时，由定时器周期调用 control；正式 B1 使用 tools/realign_tool.py。
+# 【输入与输出】输入 /vision/target_point，搜索模式额外使用检测、深度和里程计；输出 /diff_drive_controller/cmd_vel，不控制吸盘。
 
 import math
 import time
@@ -15,18 +18,22 @@ from sensor_msgs.msg import Image
 from vision_msgs.msg import Detection2DArray
 
 
+# 将数值限制在上下限，防止比例控制速度过大。
 def clamp(value, low, high):
     return max(low, min(high, value))
 
 
+# 把 ROS 时间戳转换为秒。
 def stamp_seconds(msg):
     stamp = msg.header.stamp
     return stamp.sec + stamp.nanosec * 1e-9
 
 
+# 可选搜索状态机；未确认近处目标前只允许受限转向。
 class TargetSearch:
     """Opt-in acquisition. Only a confirmed target permits translation."""
 
+    # 初始化转向方向、搜索计时和传感器反馈。
     def __init__(self, node, turn_left):
         self.turn = 0.25 if turn_left else -0.25
         self.start = self.previous = None
@@ -52,12 +59,15 @@ class TargetSearch:
                                      self.on_odom, qos_profile_sensor_data),
         ]
 
+    # 保存检测消息时间戳。
     def on_detection(self, msg):
         self.detection = stamp_seconds(msg)
 
+    # 保存深度图时间戳。
     def on_depth(self, msg):
         self.depth = stamp_seconds(msg)
 
+    # 从真实里程计反馈跟踪转角/转动状态。
     def on_odom(self, msg):
         t = stamp_seconds(msg)
         twist = msg.twist.twist
@@ -78,11 +88,13 @@ class TargetSearch:
                 self.last_point = (c * x + s * y, c * y - s * x, z)
         self.odom = t
 
+    # 状态变化时才输出日志，避免刷屏。
     def state_change(self, name):
         if name != self.state:
             self.log.info(name)
             self.state = name
 
+    # 按距离逐渐缩小横向偏置，处理抬起机械臂遮挡视野的问题。
     def lateral_goal(self, x, target_x):
         # At range, the raised arm obscures the upper centre of the RGB-D view.
         # Keep the box on its acquired side until it is visible below the arm.
@@ -91,6 +103,7 @@ class TargetSearch:
         slope = self.side * 0.85 if 0 < offset < 0.24 else 0.0
         return self.side * clamp(offset, 0.0, 0.24), slope
 
+    # 丢失目标后进入受限恢复搜索。
     def recover(self, now):
         x, y, _ = self.last_point
         if not self.side or x <= 0.70 or now - self.last_seen < 0.6:
@@ -107,6 +120,7 @@ class TargetSearch:
             return 0.0
         return self.recovery_turn
 
+    # 根据新鲜定位、传感器时效和互锁决定搜索转速或交给视觉跟踪。
     def step(self, now, sample, blocked):
         # Return a turn rate with zero translation, or None to run visual servoing.
         if self.start is None:
@@ -165,8 +179,10 @@ class TargetSearch:
         return None
 
 
+# ROS 基础对准节点，保存目标、稳定帧计数和速度发布器。
 class CargoAligner(Node):
 
+    # 声明参数、创建目标订阅和速度发布者、启动控制定时器。
     def __init__(self):
         super().__init__('cargo_aligner')
 
@@ -199,10 +215,12 @@ class CargoAligner(Node):
 
         self.get_logger().info('Visual alignment started')
 
+    # 收到三维点时更新目标以及墙钟接收时间。
     def target_callback(self, msg):
         self.target = msg
         self.received_at = time.monotonic()
 
+    # 构造带仿真时间戳的 TwistStamped；默认零速度用于停车。
     def command(self, linear=0.0, angular=0.0):
 
         msg = TwistStamped()
@@ -214,6 +232,7 @@ class CargoAligner(Node):
 
         self.pub.publish(msg)
 
+    # 检查消息年龄、坐标系、时间倒退、数值及目标范围，返回三维点和新帧标志。
     def sample(self, now):
         if self.target is None or time.monotonic() - self.received_at > 0.7:
             return None
@@ -235,6 +254,7 @@ class CargoAligner(Node):
             return None
         return x, y, z, fresh
 
+    # 每 0.1 s 检查目标，先处理失效/搜索，再按前后和横向误差给出受限速度；连续新帧合格后结束。
     def control(self):
         if self.finished:
             self.command()
@@ -284,6 +304,7 @@ class CargoAligner(Node):
         dx = x - target_x
         dy = y
 
+        # 合格窗口为前后 1.5 cm、横向 1.2 cm；必须使用不同时间戳的 6 帧，而不是同一帧重复计数。
         if abs(dx) < 0.015 and abs(dy) < 0.012 and z > 0.15:
 
             self.command()
@@ -305,6 +326,7 @@ class CargoAligner(Node):
         steering_error = y - goal_y
         angle = math.atan2(steering_error, x)
 
+        # 按 atan2 横向偏角生成角速度，按距离误差生成线速度；两者都限幅。
         angular = clamp(1.5 * angle, -0.35, 0.35)
         linear = clamp(0.9 * dx, -0.10, 0.10)
 
@@ -331,6 +353,7 @@ class CargoAligner(Node):
         )
 
 
+# 初始化、spin_once 处理回调，退出前发布零速度并销毁节点。
 def main():
     rclpy.init()
     node = CargoAligner()

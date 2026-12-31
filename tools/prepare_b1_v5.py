@@ -1,3 +1,6 @@
+# 【文件职责】把 V4 原数据和三种独立布局的新数据汇总成 V5；承担训练前数据质检。
+# 【调用时机】collect_b1_v5.py 采集后、train_b1_v5.py 训练前运行。
+# 【输入与输出】检查逐图时间配对、YOLO 标签、类别/边界、贴边和空背景条件及跨集合像素唯一性；输出 cargo_v5、统计及清单。
 """校验逐帧同步、YOLO 标签和跨集合像素唯一性，原子生成 V5 数据集。"""
 import csv
 from collections import Counter
@@ -20,6 +23,7 @@ OLD_SPLITS = {'train': 600, 'val': 80, 'regression': 40, 'test': 60}
 SCENES = {37: ('train', 232, 24), 83: ('train', 232, 24), 61: ('blind', 112, 16)}
 
 
+# 按旧 V4 划分和新增布局收集样本源，关联对应元数据。
 def samples():
     for split, expected in OLD_SPLITS.items():
         folder = BASE/'images'/split
@@ -45,6 +49,7 @@ def samples():
             raise ValueError(f'空背景数量不匹配 {seed}')
 
 
+# 检查 YOLO 标签的类别、范围和所需贴边/空背景条件，返回类别计数与贴边信息。
 def checked_labels(path, meta, names):
     lines = path.read_text().splitlines()
     if meta and (meta['labels'] != len(lines) or (not lines) != (meta['kind'] == 'background')):
@@ -71,6 +76,7 @@ def checked_labels(path, meta, names):
     return classes, edges
 
 
+# 按集合建立临时数据目录，逐项校验/复制并记录统计，校验无误再完成新数据集。
 def main():
     if DEST.exists():
         raise FileExistsError(DEST)

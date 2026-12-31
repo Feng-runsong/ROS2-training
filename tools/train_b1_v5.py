@@ -1,3 +1,6 @@
+# 【文件职责】V5 等训练预算实验脚本：只重复旧图 vs 使用新图，以及 YOLO11s 扩充组。
+# 【调用时机】恢复/准备 cargo_v5 后运行，每次选择 control_n、expanded_n 或 expanded_s；在线演示不重新训练。
+# 【输入与输出】读取起始 V4 或候选 YOLO11s 权重、训练/验证集；以 14 轮、batch8 等参数训练，输出独立实验配置、逐轮指标和 best.pt。
 """固定 640 输入及训练预算，从现役 V4 或上一轮 YOLO11s 微调。"""
 import argparse
 import os
@@ -17,6 +20,7 @@ NEW = ROOT/'datasets/cargo_v5'
 SLOTS = 1064
 
 
+# 为 control_n 将旧图重复 464 个槽位，expanded 组使用新增图；训练与验证独立准备，不用测试集合。
 def training_data(control):
     base = OLD if control else NEW
     dest = RUN / ('control_data' if control else 'expanded_data')
@@ -46,6 +50,7 @@ def training_data(control):
     return dest/'data.yaml'
 
 
+# 解析实验组、选择起始权重和数据，调用 YOLO 训练并保护历史输出。
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('experiment', choices=('control_n','expanded_n','expanded_s'))

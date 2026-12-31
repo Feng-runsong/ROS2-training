@@ -1,3 +1,6 @@
+# 【文件职责】以合成深度、地图及轮滑场景验证箱顶跟踪、选面、路径、扫掠、直退和分段脱困。
+# 【调用时机】加载 ROS 与视觉环境后，通过 python -m unittest discover -s tests -v 收集此模块。
+# 【输入与输出】构造测试场景、模拟 ROS 消息或读取已保存记录，检查原程序行为；不需要运行真实 Gazebo 控制流程。
 """Offline approach selection with simulated depth frames and axle slip."""
 from math import dist, pi
 from pathlib import Path

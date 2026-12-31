@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# 【文件职责】交互驾驶、返程和自主接近公共 ROS 节点；维护实测位姿、地图、传感器互锁和停车状态机。
+# 【调用时机】独立 return_home 节点用于复位；正式 B1 的 FineAlign 继承 ReturnHome，调用 drive/tick 执行按键与选面。
+# 【输入与输出】订阅关节、里程计、吸盘、深度、雷达；发布底盘 TwistStamped。空载且机械臂归位、反馈新鲜、唯一速度发布者才运动。
 """Record a stationary pose, drive manually, then press r to navigate back."""
 
 from collections import deque
@@ -43,11 +46,13 @@ MANUAL_HELP = ('按住 ↑ ↓ ← → 快速移动。低速微调用 i 前进 /
 HELP = MANUAL_HELP + 'r 自主复位。'
 
 
+# 统一 ROS 消息的仿真时间戳（秒）。
 def stamp(msg):
     t = msg.header.stamp
     return t.sec + 1e-9 * t.nanosec
 
 
+# 检查传感器、吸附、机械臂归位与发布者数量；返回拦截运动的原因或 None。
 def interlock(now, times, sealed, home_arm, publishers):
     """运动前确认唯一速度发布者、空载、机械臂归位和反馈时效。"""
     if publishers > 1:
@@ -64,15 +69,18 @@ def interlock(now, times, sealed, home_arm, publishers):
     return ''
 
 
+# 短时统计有效深度帧及间断，仅用来诊断数据流。
 class DepthReport:
     """One short, in-process measurement, with no second subscriber to the images."""
 
+    # 初始化统计起始时间与计数。
     def __init__(self, start):
         self.start = start
         self.frames = self.valid = self.gaps = 0
         self.peak = 0.
         self.stale = False
 
+    # 每次控制周期采样有效深度时效，按窗口生成简报。
     def sample(self, now, last_valid):
         age = now - last_valid
         self.peak = max(self.peak, age)
@@ -86,24 +94,29 @@ class DepthReport:
                     f'超时 {self.gaps} 次')
 
 
+# 缓存时间戳相近的雷达位姿和深度图，避免 ROS 乱序导致错误投图。
 class DepthSync:
     """Match depth to measured poses even when ROS delivers the streams out of order."""
 
+    # 创建两个短队列和状态。
     def __init__(self):
         self.poses = deque(maxlen=6)
         self.pending = deque(maxlen=6)
         self.last_image = None
         self.problem = '尚未收到深度图'
 
+    # 记录雷达定位的时刻和位姿。
     def add_pose(self, t, pose):
         self.poses.append((t, pose))
 
+    # 只缓存时间戳更新的图像。
     def add_image(self, msg):
         t = stamp(msg)
         if self.last_image is None or t > self.last_image:
             self.last_image = t
             self.pending.append(msg)
 
+    # 寻找与深度帧时刻相近的已测位姿，配对后交给地图更新。
     def pairs(self):
         while self.pending and self.poses:
             msg = self.pending[0]
@@ -118,6 +131,7 @@ class DepthSync:
                 continue
             yield msg, pose
 
+    # 返回深度图未到、超时、时钟或同步问题的诊断文字。
     def status(self, now):
         if self.last_image is None:
             return '尚未收到深度图'
@@ -128,9 +142,11 @@ class DepthSync:
         return self.problem or '等待新一帧有效深度图'
 
 
+# ROS 交互控制节点；以传感器回调和 tick 状态机连接导航算法库。
 class ReturnHome(Node):
     help_text = HELP
 
+    # 创建定位器、地图、转心估计、互锁变量和 ROS 订阅/发布者。
     def __init__(self, name='return_home', map_type=LocalMap):
         super().__init__(name)
         self.map_type = map_type
@@ -169,14 +185,17 @@ class ReturnHome(Node):
         self.create_subscription(Bool, '/suction/sealed', self.seal,
                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
 
+    # 按实际发布端 QoS 建立/更新深度订阅。
     def configure_depth(self):
         self.depth_sub, self.depth_policy = sensor_subscription(
             self, DEPTH_TOPIC, Image, self.depth, self.depth_sub, self.depth_policy, '深度图')
 
+    # 按实际发布端 QoS 建立/更新雷达订阅。
     def configure_lidar(self):
         self.lidar_sub, self.lidar_policy = sensor_subscription(
             self, LIDAR_TOPIC, PointCloud2, self.cloud, self.lidar_sub, self.lidar_policy, '雷达点云')
 
+    # 里程计回调：读取线/角速度、消息时间戳，判断底盘是否停稳。
     def odom(self, msg):
         twist = msg.twist.twist
         v, w = twist.linear.x, twist.angular.z
@@ -185,6 +204,7 @@ class ReturnHome(Node):
             self.turning = abs(v) < .005 and abs(w) > .04
             self.stationary = abs(v) < .005 and abs(w) < .015
 
+    # 关节反馈回调：检查四个关节是否在 home 容差内并停稳。
     def joints(self, msg):
         states = dict(zip(msg.name, zip(msg.position, msg.velocity)))
         self.arm_home = all(name in states and abs(states[name][0]) < .02
@@ -192,13 +212,16 @@ class ReturnHome(Node):
                             for name in (f'arm_{i}_joint' for i in range(1, 5)))
         self.times['关节'] = stamp(msg)
 
+    # 保存当前密封反馈，密封时不得自主移动底盘。
     def seal(self, msg):
         self.sealed = msg.data
 
+    # 保存合法相机内参。
     def info(self, msg):
         if msg.k[0] > 0 and msg.k[4] > 0:
             self.k = msg.k
 
+    # 雷达回调：点云过滤、墙面定位、转心估计、地图更新，保存实测位姿供深度同步。
     def cloud(self, msg):
         if self.mode == '初始化' and not (self.stationary and self.arm_home
                                        and self.sealed is False):
@@ -218,12 +241,14 @@ class ReturnHome(Node):
             self.sync.add_pose(stamp(msg), pose)
             self.update_depth()
 
+    # 深度图回调：暂存并尝试与位姿配对。
     def depth(self, msg):
         if self.depth_report is not None:
             self.depth_report.frames += 1
         self.sync.add_image(msg)
         self.update_depth()
 
+    # 逐对更新相机占据图和深度有效反馈时间。
     def update_depth(self):
         if self.k is None:
             self.sync.problem = '等待相机内参'
@@ -243,11 +268,13 @@ class ReturnHome(Node):
             else:
                 self.sync.problem = '深度图有效像素不足'
 
+    # 输出状态发生变化的提示，避免重复日志。
     def report(self, message):
         if message != self.last_message:
             self.get_logger().info(message)
             self.last_message = message
 
+    # 唯一底盘速度输出函数，带仿真时间戳；不传参数即停车。
     def publish(self, v=0., w=0.):
         msg = TwistStamped()
         msg.header.frame_id = 'base_footprint'
@@ -255,6 +282,7 @@ class ReturnHome(Node):
         msg.twist.linear.x, msg.twist.angular.z = float(v), float(w)
         self.cmd.publish(msg)
 
+    # 重置当前控制状态、清空手动速度、发送零速并报告原因。
     def stop(self, message):
         self.mode = '手动'
         self.pause_since = None
@@ -264,6 +292,7 @@ class ReturnHome(Node):
         retry = '。原车位已保留，可按 r 重试。' if self.map_type is LocalMap else '。可按 r 重试。'
         self.report(message + retry)
 
+    # 核心周期：初始化原位/箱顶，手动按键、制动、导航、受阻停车；只有到位并停稳才返回 True。
     def tick(self, key, *, approach=None):
         """Return True once, only after the requested manoeuvre has settled."""
         controller = approach or ReturnController
@@ -284,6 +313,7 @@ class ReturnHome(Node):
                            self.count_publishers(CMD))
         if time.monotonic() - self.clock_update > .65:
             reason = '仿真时钟已停止'
+        # 互锁未通过时先发送零速度；可短时等待传感器恢复，不能忽视故障继续运行。
         if reason:
             idle = (self.mode == '手动' and self.stationary and not key and not self.waiting
                     and (now >= self.deadline or self.motion == (0., 0.)))
@@ -327,6 +357,7 @@ class ReturnHome(Node):
                 self.mode = '手动'
                 self.report(f'数据已恢复，{anchor}。{self.help_text}')
             self.pause_since = None
+        # 必须先停稳并记住参考位姿；若为 B1，还需确认车前箱顶，再允许手动驾驶。
         if self.mode == '初始化':
             if not self.stationary or self.tracker.pose is None:
                 self.settled = None
@@ -365,6 +396,7 @@ class ReturnHome(Node):
                 self.last_log = now
             self.motion = motion
             self.deadline = now + .32
+        # 手动运动有短时间期限；按 r 不直接移动，先切换到制动并新建路径控制器。
         if self.mode == '手动':
             if key != 'r':
                 self.publish(*(self.motion if now < self.deadline else (0., 0.)))
@@ -402,6 +434,7 @@ class ReturnHome(Node):
         distance = math.dist(pose[:2], goal[:2])
         angle = math.degrees(wrap(goal[2] - pose[2]))
         errors = f'位置误差 {distance * 100:.1f} cm，朝向误差 {angle:+.1f}°'
+        # 发送零速并用实际里程计确认 0.5 s 停稳后再返回成功。
         if state == '到位':
             self.publish()
             self.settled = (self.settled or now) if self.stationary else None
@@ -421,6 +454,7 @@ class ReturnHome(Node):
             self.last_message, self.last_log = state, now
 
 
+# 非阻塞读取键盘，清空重复字符，支持方向键和停车键。
 def read_key():
     # Drain autorepeat at once so an old forward key cannot delay braking.
     if not select.select([sys.stdin], [], [], 0)[0]:
@@ -436,6 +470,7 @@ def read_key():
     return next((k for k in 'qk ' if k in keys), last)
 
 
+# 上下文管理器；临时启用逐字符键盘输入，退出时恢复终端。
 @contextmanager
 def keyboard():
     settings = termios.tcgetattr(sys.stdin)
@@ -446,6 +481,7 @@ def keyboard():
         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, settings)
 
 
+# 循环读取按键、spin_once 和 tick；stop_on_return 时在自动接近完成后退出到微调。
 def drive(node, *, stop_on_return=False):
     next_tick = 0.
     while rclpy.ok():
@@ -463,6 +499,7 @@ def drive(node, *, stop_on_return=False):
     return False
 
 
+# 独立返程节点入口；异常或退出时清理并停车。
 def main():
     if not sys.stdin.isatty():
         sys.exit('请在交互式终端直接运行')

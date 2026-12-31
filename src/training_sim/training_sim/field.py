@@ -1,3 +1,6 @@
+# 【文件职责】Gazebo 场地生成库：由 YAML 生成 SDF、物资标签、障碍和导航地图。
+# 【调用时机】sim.launch.py 启动时调用 prepare_field；B1 工位菜单与数据采集调用 cargo_orders 等函数。
+# 【输入与输出】输入 field.yaml、标签目录、seed、通道宽度；输出 training_room.sdf 与地图文件。生成真值仅用于场地/训练。
 """由同一份场地尺寸生成 Gazebo 世界和导航地图。"""
 
 import math
@@ -21,6 +24,7 @@ RED = (0.75, 0.08, 0.055)
 ORANGE = (0.88, 0.36, 0.07)
 
 
+# 辅助创建 SDF/XML 子元素及属性。
 def element(parent, tag, value=None, **attrs):
     child = ET.SubElement(parent, tag, attrs)
     if value is not None:
@@ -28,10 +32,12 @@ def element(parent, tag, value=None, **attrs):
     return child
 
 
+# 将米制尺寸或位姿序列格式化为 SDF 字符串。
 def xyz(values):
     return " ".join(f"{v:.8g}" for v in values)
 
 
+# 添加颜色、材质和可选纹理。
 def material(visual, color, texture=None):
     mat = element(visual, "material")
     element(mat, "ambient", xyz((*color, 1)))
@@ -44,6 +50,7 @@ def material(visual, color, texture=None):
         element(metal, "roughness", 0.9)
 
 
+# 生成盒体或圆柱几何。
 def geom(parent, shape, dimensions):
     g = element(element(parent, "geometry"), shape)
     if shape == "cylinder":
@@ -55,6 +62,7 @@ def geom(parent, shape, dimensions):
             element(g, "normal", "0 0 1")
 
 
+# 添加模型 visual（外观）及可选 collision（参与物理碰撞）。
 def part(link, name, shape, dimensions, color, pose=None, collision=True, texture=None):
     for kind in (("visual", "collision") if collision else ("visual",)):
         part = element(link, kind, name=f"{name}_{kind}")
@@ -67,6 +75,7 @@ def part(link, name, shape, dimensions, color, pose=None, collision=True, textur
                 element(part, "cast_shadows", "false")
 
 
+# 建立 SDF model 和 body link，可选静态。
 def model(world, name, position, static=True):
     m = element(world, "model", name=name)
     element(m, "static", str(static).lower())
@@ -74,10 +83,12 @@ def model(world, name, position, static=True):
     return element(m, "link", name="body")
 
 
+# 使用长方体生成场地构件。
 def block(world, name, center, size, color, collision=True):
     part(model(world, name, center), name, "box", size, color, collision=collision)
 
 
+# 根据配置及 gap 计算墙和挡杆二维范围。
 def walls_and_bars(cfg, gap):
     length, width = cfg["length"], cfg["width"]
     wall = cfg["wall_thickness"]
@@ -93,6 +104,7 @@ def walls_and_bars(cfg, gap):
         ), (cfg["bar_diameter"], cfg["bar_width"]), cfg["bar_height"]
 
 
+# 生成低挡杆模型。
 def add_bar(world, name, x, y, cfg):
     width, height, diameter = (cfg[k] for k in ("bar_width", "bar_height", "bar_diameter"))
     link = model(world, name, (x, y, 0))
@@ -109,6 +121,7 @@ def add_bar(world, name, x, y, cfg):
              (0, side * (width / 2 - 0.034), (height - radius) / 2, 0, 0, 0))
 
 
+# 生成带类别纹理和碰撞的箱体；dataset 模式才额外添加标注所需标签。
 def add_cargo(world, index, x, y, label, cfg, labels, dataset=False):
     size = cfg["box_size"]
     link = model(world, f"cargo_{index}", (x, y, size / 2 + 0.001), static=False)
@@ -141,6 +154,7 @@ def add_cargo(world, index, x, y, label, cfg, labels, dataset=False):
              pose, collision=False, texture=labels / f"{label}.png")
 
 
+# 近排固定顺序，按随机种子得到远排顺序；工位 n 对应 cargo_(n-1)。
 def cargo_orders(cfg, seed):
     """Rows in entrance view, left to right. Station n corresponds to cargo_(n-1)."""
     near = list(cfg["near_order"])
@@ -151,6 +165,7 @@ def cargo_orders(cfg, seed):
     return near, far
 
 
+# 组合物理世界、光照、场地、物资、分区及插件为完整 SDF。
 def world_document(cfg, gap, seed, labels, dataset=False):
     root = ET.Element("sdf", version="1.9")
     world = element(root, "world", name="training_room")
@@ -203,6 +218,7 @@ def world_document(cfg, gap, seed, labels, dataset=False):
     return ET.ElementTree(root)
 
 
+# 根据墙和可选挡杆生成导航栅格地图输出。
 def write_map(cfg, gap, directory, include_bars=True):
     resolution = 0.02
     min_x, min_y = -1.0, -2.2
@@ -229,6 +245,7 @@ def write_map(cfg, gap, directory, include_bars=True):
     return path
 
 
+# 启动时读取配置、检查通道参数、准备资源并落盘世界及地图。
 def prepare_field(config_file, labels, output, seed, gap, dataset=False):
     cfg = yaml.safe_load(config_file.read_text())
     if not 0.85 <= gap <= 1.05:

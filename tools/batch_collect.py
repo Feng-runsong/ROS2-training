@@ -1,3 +1,6 @@
+# 【文件职责】V1~V4 数据集的批量采集工具，以指定种子、工位和采样姿态得到不同视角。
+# 【调用时机】数据采集专用仿真启动后运行；collect_b1_v4.py 会调用此脚本。正式演示不调用。
+# 【输入与输出】输入采样数量、种子、场地和仿真标注；输出 datasets 下各集合的原图与 YOLO 标签。
 import argparse
 import math
 import random
@@ -13,6 +16,7 @@ from gz.msgs10.boolean_pb2 import Boolean
 from collect_dataset import Collector, convert, stamp, CLASSES
 
 
+# 采集期间使用 Gazebo 服务移动实体到采样位姿；这是数据生成，不是自主导航。
 def move_robot(node, x, y, yaw):
     pose = Pose()
     pose.name = "training_robot"
@@ -31,6 +35,7 @@ def move_robot(node, x, y, yaw):
         raise RuntimeError("Failed to reposition robot")
 
 
+# 移动车辆后等待图像稳定，再取得配对图和标签。
 def settled_capture(collector):
     with collector.lock:
         collector.images.clear()
@@ -51,6 +56,7 @@ def settled_capture(collector):
     raise RuntimeError("Simulation did not settle")
 
 
+# 解析采集参数，读取场地，启动采集器并构造输出目录。
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--train-per-class", type=int, default=60)
@@ -85,6 +91,7 @@ def main():
         collector.node.unsubscribe("/training/annotations")
 
 
+# 根据类别和空间约束采样相机位姿，分训练/验证等集合记录接受的样本。
 def capture_splits(args, output, cfg, near, far, rng, collector):
     previews = []
 

@@ -1,3 +1,6 @@
+// 【文件职责】Gazebo 吸盘插件的 C++ 实现，模拟物理密封、附着及释放物资。
+// 【调用时机】机器人 Xacro 加载本插件，Gazebo 创建实体时调用 Configure；每次仿真更新调用 PreUpdate。
+// 【输入与输出】接收 /suction/set 开关服务，几何核验通过后构造可拆卸固定关节；发布 /suction/sealed 反馈。
 #include <cmath>
 #include <memory>
 
@@ -23,6 +26,7 @@ class SuctionSystem final : public gz::sim::System, public gz::sim::ISystemConfi
   public gz::sim::ISystemPreUpdate
 {
 public:
+  // 插件只初始化一次：找到 suction_tip、建立 ROS C++ 节点与服务、密封发布者和 executor。
   void Configure(
     const Entity & robot, const std::shared_ptr<const sdf::Element> &,
     EntityComponentManager & ecm, gz::sim::EventManager &) override
@@ -56,6 +60,7 @@ public:
     publish_sealed(false);
   }
 
+  // 仿真每步更新处理 ROS 请求；暂停时不改物理实体。
   void PreUpdate(const gz::sim::UpdateInfo & info, EntityComponentManager & ecm) override
   {
     if (!node_) {
@@ -66,6 +71,7 @@ public:
       return;
     }
 
+    // 如果关闭吸盘或连接失效，移除旧固定关节，发布未密封状态。
     if (joint_ != kNullEntity &&
       (!enabled_ || !ecm.HasEntity(joint_) || !ecm.HasEntity(block_link_)))
     {
@@ -80,6 +86,7 @@ public:
       return;
     }
 
+    // 开启但尚未密封才遍历候选物资；只有满足实际箱顶几何才建立附着。
     block_link_ = find_block(ecm);
     if (block_link_ == kNullEntity) {
       return;
@@ -93,6 +100,7 @@ public:
   }
 
 private:
+  // 只扫描名称以 cargo_ 开头的箱体，找一个满足 can_seal 的 body link。
   Entity find_block(const EntityComponentManager & ecm) const
   {
     using gz::sim::components::Model;
@@ -114,6 +122,7 @@ private:
     return candidate;
   }
 
+  // 物理密封判据：吸盘法向近似与箱顶法向相反，夹角余弦小于 -0.98；间隙 1~13 mm，吸盘完整落在上表面。
   static bool can_seal(const gz::math::Pose3d & tip_pose, const gz::math::Pose3d & block_pose)
   {
     constexpr double half_block = 0.10;
@@ -135,6 +144,7 @@ private:
            std::abs(tip_local.Y()) <= half_block - pad_radius;
   }
 
+  // 向 ROS 发布真实物理连接状态；服务确认开关请求不等同于密封成功。
   void publish_sealed(bool value)
   {
     std_msgs::msg::Bool message;
@@ -155,6 +165,7 @@ private:
 
 }  // namespace training_sim
 
+// Gazebo 插件注册宏，声明插件支持 Configure 和 PreUpdate 接口。
 GZ_ADD_PLUGIN(
   training_sim::SuctionSystem, gz::sim::System, gz::sim::ISystemConfigure,
   gz::sim::ISystemPreUpdate)

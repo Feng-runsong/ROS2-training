@@ -1,3 +1,6 @@
+# 【文件职责】ros2_control 控制器配置：关节状态广播、四轮差速控制、四关节轨迹控制。
+# 【调用时机】Gazebo 加载 gz_ros2_control 插件时读取，由 control.launch.py spawner 激活对应控制器。
+# 【输入与输出】速度输入 /diff_drive_controller/cmd_vel，输出 odom/joint_states；arm_controller 提供 FollowJointTrajectory。
 controller_manager:
   ros__parameters:
     # 控制器管理器每秒更新 100 次，所有控制器使用仿真时间。
@@ -13,6 +16,7 @@ controller_manager:
     arm_controller:
       type: joint_trajectory_controller/JointTrajectoryController
 
+# 左右轮按两组差速运动；轮距、半径决定从底盘线/角速度到轮速的运动学换算。
 diff_drive_controller:
   ros__parameters:
     use_sim_time: true
@@ -29,6 +33,7 @@ diff_drive_controller:
     wheel_separation: 0.30
     wheel_radius: 0.07
 
+    # 以 50 Hz 发布里程计，odom -> base_footprint TF 随运动更新。
     publish_rate: 50.0
     odom_frame_id: odom
     base_frame_id: base_footprint
@@ -39,11 +44,13 @@ diff_drive_controller:
     position_feedback: true
     cmd_vel_timeout: 0.5
 
+    # 限幅防止超出演示速度范围。
     linear.x.max_velocity: 0.35
     linear.x.min_velocity: -0.35
     angular.z.max_velocity: 1.2
     angular.z.min_velocity: -1.2
 
+# 四个机械臂关节按位置轨迹控制，必须提供完整关节目标。
 arm_controller:
   ros__parameters:
     use_sim_time: true
@@ -65,6 +72,7 @@ arm_controller:
     allow_partial_joints_goal: false
     action_monitor_rate: 20.0
 
+    # 轨迹执行时间容差、速度和各关节目标位置容差；A3 根据实际反馈验收。
     constraints:
       goal_time: 3.0
       stopped_velocity_tolerance: 0.03

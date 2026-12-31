@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# 【文件职责】V4 新布局扩充微调训练
+# 【调用时机】prepare_b1_v4.py 完成且已取得 V3 best.pt 后运行。
+# 【输入与输出】V3 权重起步，16 轮 AdamW，输出 b1_v4。
 set -eu
 cd "$(dirname "$0")/.."
 export YOLO_OFFLINE=true

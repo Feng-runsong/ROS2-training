@@ -1,3 +1,6 @@
+# 【文件职责】B1 视觉精调与安全确认模块。FineAlign 继承 ReturnHome，扩展目标跟踪、局部安全检查和视觉闭环。
+# 【调用时机】return_pickup.py 的最后靠近阶段调用；也可独立运行近距离微调/检查。
+# 【输入与输出】输入目标类别、三维点、雷达位置、深度图和互锁反馈；输出受限 v/w，停稳后 6 个有效定位并核验箱顶。
 """Reacquire a nearby, possibly displaced cargo box by its visual class."""
 import argparse
 from collections import deque
@@ -28,6 +31,7 @@ POINT_MAX_AGE = .30
 STOPPED_MAX_GAP = .80
 
 
+# 为独立微调和 B1 定义共同目标类别、预览及共享检测参数。
 def add_target_argument(parser):
     parser.add_argument('--target', choices=TARGETS, default='tool',
                         help='近处目标类别，food 食品、tool 工具（默认）、instrument 仪器、medicine 药品')
@@ -35,6 +39,7 @@ def add_target_argument(parser):
     parser.add_argument('--shared-yolo', action='store_true', help='等待并复用 b1.py 启动的 YOLO')
 
 
+# 根据参数和图形环境决定是否显示预览。
 def preview_enabled(args):
     if args.no_preview:
         return False
@@ -44,25 +49,30 @@ def preview_enabled(args):
     return True
 
 
+# 在 LocalMap 基础上增加箱顶跟踪、实测来路及吸盘覆盖区域检查。
 class PickupMap(LocalMap):
     """Check a patch around the actual pickup preset, independently of the YOLO centre."""
     pad_clear = False
 
+    # 初始化父类地图、BoxTrack 与历史真实轨迹。
     def __init__(self):
         super().__init__()
         self.box = BoxTrack()
         # 仅保存雷达估计的实际轨迹，用于验证退路和恢复历史转向。
         self.trail = deque(maxlen=512)
 
+    # 更新占据图；位置或朝向变化超过阈值才追加历史位姿。
     def lidar(self, pose, cloud):
         super().lidar(pose, cloud)
         if (not self.trail or math.dist(self.trail[-1][:2], pose[:2]) >= .01
                 or abs(wrap(self.trail[-1][2] - pose[2])) >= .04):
             self.trail.append(tuple(pose))
 
+    # 把深度图提取的箱顶点交给 BoxTrack 更新目标。
     def observe_tops(self, pose, points, edge):
         self.box.observe(pose, points, edge)
 
+    # 先更新地图，再验证固定抓取位下方 60 mm 区域有深度一致的箱顶。
     def camera(self, pose, depth, k):
         self.pad_clear = False
         if not super().camera(pose, depth, k):
@@ -83,7 +93,9 @@ class PickupMap(LocalMap):
         return True
 
 
+# 继承公共 ROS 控制节点，通过 FaceController 做选面，使用视觉点执行局部精调。
 class FineAlign(ReturnHome):
+    # 创建 PickupMap、三维目标点订阅与连续帧/发布者身份状态。
     def __init__(self, name='realign_tool', target='tool'):
         super().__init__(name, PickupMap)
         self.target_label = TARGETS[target]
@@ -94,6 +106,7 @@ class FineAlign(ReturnHome):
         self.last_point_time = None
         self.shared_gid = None
 
+    # 执行父类停车；选面失败、超时和取消时保存真实障碍栅格、历史轨迹与位姿供离线回放。
     def stop(self, message):
         super().stop(message)
         # Save a failure or cancellation snapshot after the zero-velocity command.
@@ -119,6 +132,7 @@ class FineAlign(ReturnHome):
             except OSError as exc:
                 self.get_logger().warning(f'规划失败地图保存失败：{exc}')
 
+    # 等待 DDS 发现，并确认发布 /vision/detections 的是唯一专用 B1 节点。
     def connect_detector(self, required):
         """Only borrow the dedicated B1 publisher. Allow time for DDS discovery."""
         start = time.monotonic()
@@ -156,20 +170,24 @@ class FineAlign(ReturnHome):
             rclpy.spin_once(self, timeout_sec=.05)
         raise RuntimeError('等待检测进程时 ROS 已退出')
 
+    # 检查已连接检测器的 GID 是否变化；失联或重复时终止。
     def check_shared_detector(self):
         if self.shared_gid is not None:
             sources = self.get_publishers_info_by_topic('/vision/detections')
             if len(sources) != 1 or bytes(sources[0].endpoint_gid) != self.shared_gid:
                 raise RuntimeError('B1 检测进程已断开或发生变化，请检查 YOLO 启动日志')
 
+    # 缓存最新底盘坐标系目标点。
     def receive(self, msg):
         self.point = msg
 
+    # 手动及自动选面阶段沿用父类状态机，但以 FaceController 作为路径控制器。
     def tick(self, key):
         # Only the combined demo uses manual driving and autonomous approach.
         # Standalone fine alignment calls step() directly.
         return super().tick(key, approach=FaceController)
 
+    # 校验视觉点时效、范围、身份与连续性；计算 x-0.466 和 y，输出 P 控制速度或零速，累计六帧。
     def correction(self, now):
         msg = self.point
         t = stamp(msg) if msg is not None else 0.
@@ -192,6 +210,7 @@ class FineAlign(ReturnHome):
             measured = transform(np.array([[x, y]]), self.tracker.pose)[0]
             if math.dist(measured, self.controller.center) > .32:
                 raise RuntimeError('视觉目标偏离已跟踪箱位，停止以免误抓同类箱')
+        # 检查时序以及相邻点的跳变；连续不同帧的证据才能算有效，避免误认另一个同类箱。
         if self.previous is not None:
             last, px, py = self.previous
             if t < last or math.hypot(x - px, y - py) > .10:
@@ -221,6 +240,7 @@ class FineAlign(ReturnHome):
                 self.report('等待底盘停稳并确认吸盘口下方的箱顶')
             return 0., 0.
         self.stable = 0
+        # 开始微调前至少累计 3 次有效新定位；未确认时保持零速。
         if self.hits < 3:
             return 0., 0.
         # 横向误差优先用角速度修正；偏离过大时停止直行，避免斜着撞向箱子。
@@ -228,6 +248,7 @@ class FineAlign(ReturnHome):
         v = 0. if abs(y) > .04 or abs(dx) < .015 else max(-.04, min(.06, .9 * dx))
         return v, w
 
+    # 每次视觉控制周期执行互锁、时钟/节点/位姿限制，调用 correction，检查整段指令扫掠才发布。
     def step(self, check_only=False):
         now = self.get_clock().now().nanoseconds * 1e-9
         if now < self.last_tick:
@@ -282,6 +303,7 @@ class FineAlign(ReturnHome):
             self.report('等待识别和定位节点')
             return
         v, w = self.correction(now)
+        # 任何非零微调前都预测指令 0.5 s 内扫掠，避免控制器超时前的尾摆碰撞。
         if v or w:
             if check_only:
                 raise RuntimeError('仍需调整位置，请去掉 --check-only 运行微调')
@@ -292,6 +314,7 @@ class FineAlign(ReturnHome):
         self.publish(v, w)
 
 
+# 启动所需的检测/定位/预览子进程，退出上下文时只停止自己创建的进程。
 @contextmanager
 def vision_workers(target, *, detector=True, locator=True, preview=False):
     if target not in TARGETS:
@@ -325,6 +348,7 @@ def vision_workers(target, *, detector=True, locator=True, preview=False):
                 child.wait()
 
 
+# 循环 spin 和 step，支持取消、超时和进程失败；直到 6 帧合格即退出，finally 停车。
 def align(node, children, *, check_only=False, check_cancel=None):
     end = time.monotonic() + 75
     next_tick = 0.
@@ -345,6 +369,7 @@ def align(node, children, *, check_only=False, check_cancel=None):
             node.publish()
 
 
+# 独立微调程序入口，建立节点及所需视觉进程，结束前清理。
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_target_argument(parser)
