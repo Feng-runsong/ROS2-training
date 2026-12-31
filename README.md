@@ -2,6 +2,12 @@
 
 在发放的 Gazebo 场地中，用 ROS 2 控制底盘和四关节机械臂。YOLO11n 识别食品、工具、仪器和药品，RGB-D 相机提供深度，底盘根据目标相对位置调整朝向和距离。可按一次键完成自动选面、避障接近和视觉微调，抓取与抬升分别由操作者执行。
 
+## 资源与开发说明
+
+基于发放的 training_ws，使用 ROS 2 Jazzy、Gazebo Harmonic、ros2_control、gz_ros2_control、diff_drive_controller、joint_trajectory_controller、teleop_twist_keyboard、TF2、OpenCV、PyTorch 和 [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics)。模型与依赖的许可说明见 [NOTICE](NOTICE)、[LICENSE](LICENSE) 与 [Ultralytics 许可说明](https://www.ultralytics.com/license)。
+
+使用 ChatGPT / Codex 辅助方案设计、代码、参数计算、离线测试、排错及文档整理。原始环境安装、数据采集、模型训练及工具箱抓取演示由本人在仿真环境执行。
+
 **第一次运行**先完成[环境与构建](#build)。已有环境推荐使用下方[完整演示入口](#guide)，也可直接选下面的一项，每次只启动一套仿真。
 
 现场演示 3 号仪器箱可直接按[B1 操作说明](#b1-正式演示与-3-号仪器箱实测)启动 V5n，展示自主选面和停车后的六帧复核。
@@ -556,9 +562,3 @@ yolo detect train model=yolo11n.pt data=datasets/cargo/data.yaml epochs=60 imgsz
 | 重启后仍有冲突 | 先退遥控和对准，再关闭观察工具，最后在仿真终端按 Ctrl+C，等进程退出后再启动 |
 
 旧日志中出现过 Gazebo 退出时的段错误。服务端收到 SIGINT 后等待 SIGTERM 的时间已从默认 5 秒延长至 12 秒，仍需多轮启停验证。中文目录下的纹理路径由场地生成脚本处理。
-
-## 资源与开发说明
-
-基于发放的 training_ws，使用 ROS 2 Jazzy、Gazebo Harmonic、ros2_control、gz_ros2_control、diff_drive_controller、joint_trajectory_controller、teleop_twist_keyboard、TF2、OpenCV、PyTorch 和 [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics)。模型与依赖的许可说明见 [NOTICE](NOTICE)、[LICENSE](LICENSE) 与 [Ultralytics 许可说明](https://www.ultralytics.com/license)。
-
-使用 ChatGPT / Codex 辅助方案设计、代码、参数计算、离线测试、排错及文档整理。原始环境安装、数据采集、模型训练及工具箱抓取演示由本人在仿真环境执行。
