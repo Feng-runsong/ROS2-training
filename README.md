@@ -8,7 +8,7 @@
 
 使用 ChatGPT / Codex 辅助方案设计、代码、参数计算、离线测试、排错及文档整理。原始环境安装、数据采集、模型训练及工具箱抓取演示由本人在仿真环境执行。
 
-**第一次运行**先完成[环境与构建](#build)。已有环境推荐使用下方[完整演示入口](#guide)，也可直接选下面的一项，每次只启动一套仿真。
+**第一次运行**先完成[环境与构建](#build)。已有环境推荐使用下方[完整演示入口](#guide)，也可直接选下面的一项，每次只启动一套仿真。整体链路见[系统架构与数据流](#architecture)。
 
 现场演示 3 号仪器箱可直接按[B1 操作说明](#b1-正式演示与-3-号仪器箱实测)启动 V5n，展示自主选面和停车后的六帧复核。
 
@@ -113,6 +113,63 @@ python3 tools/b1.py 3 --model src/training_vision/models/b1_v4.pt --guide
 | `training_records/yolo11n` | 配置、原始数据压缩包、曲线、混淆矩阵、对准日志 |
 
 发放模型的原始启动方式、场地尺寸和其他接口见[仿真底座说明](docs/original_sim.md)。单独运行底座不会加载本项目的三个控制器。
+
+<a id="architecture"></a>
+## 系统架构与数据流
+
+下图对应最终提交版 ROS 2 Jazzy + Gazebo Harmonic 的运行链路。正式 B1 演示使用 V5n 全程识别；自主接近由传感器地图动态规划，接近并停稳后才启动目标三维定位和视觉微调。抓取与抬升由操作者单独确认，不是视觉成功后的自动动作。
+
+```mermaid
+flowchart TB
+    SIM["Gazebo Harmonic<br/>场地、机器人、相机、雷达、吸盘"]
+    SIM -->|RGB 图像| DET["detect_cargo<br/>YOLO11n V5n 检测"]
+    SIM -->|深度图、相机内参| LOC["locate_cargo<br/>时间同步、深度反投影、TF 转换"]
+    DET -->|/vision/detections| LOC
+    DET -->|/vision/image| VIEW["实时识别预览"]
+    SIM -->|雷达点云、深度图| MAP["return_home / local_navigation<br/>定位、障碍栅格与安全检查"]
+    TF["robot_state_publisher<br/>机器人 TF"] --> LOC
+
+    subgraph BASE["底盘控制 · A2 / B1"]
+        KEY["teleop_twist_keyboard / 手动驾驶"]
+        PLAN["pickup_faces / return_pickup<br/>自主选面、A* 接近与重规划"]
+        ALIGN["realign_tool<br/>前后及横向误差、停车保护"]
+        CMD["/diff_drive_controller/cmd_vel<br/>TwistStamped"]
+        KEY --> CMD
+        PLAN --> CMD
+        ALIGN --> CMD
+        PLAN -->|接近停稳后进入微调| ALIGN
+    end
+
+    MAP --> PLAN
+    MAP --> ALIGN
+    LOC -->|/vision/target_point| ALIGN
+    CMD --> DIFF["diff_drive_controller<br/>轮速换算、0.5 秒超时停车"]
+    DIFF -->|gz_ros2_control 四轮指令| SIM
+    SIM -->|ros2_control 轮组及关节反馈| FB["/joint_states 和<br/>/diff_drive_controller/odom"]
+    FB --> MAP
+    FB --> ALIGN
+    FB -->|/joint_states| TF
+
+    subgraph ARM["机械臂与吸取 · A3 / A4"]
+        CONFIRM["操作者确认目标、底盘停稳<br/>分别执行抓取、抬升"]
+        POSE["arm_pose.py / pickup.py"]
+        TRAJ["arm_controller<br/>FollowJointTrajectory"]
+        SUCTION["吸盘服务 /suction/set"]
+        CONFIRM --> POSE
+        POSE --> TRAJ
+        POSE --> SUCTION
+    end
+    ALIGN -.->|六帧复核通过| CONFIRM
+    FB --> POSE
+    TRAJ -->|gz_ros2_control 四关节指令| SIM
+    SUCTION --> SIM
+    SIM -->|/suction/sealed| POSE
+```
+
+- **A2：** 手动或自主控制节点择一发布速度指令，四轮反馈用于里程计，不能同时由多个控制节点争夺速度话题。
+- **A3 / A4：** 关节轨迹结果、关节状态和吸盘密封反馈分别验证到位与抓取；间隙工具只用于仿真评估。
+- **B1：** 检测框不是直接的车体坐标。定位节点匹配深度、相机内参与 TF 后发布底盘坐标系目标点；正式演示先按深度与雷达观测规划，再闭环微调并完成六帧复核。独立的普通局部对准入口 `align_cargo` 不在图示正式 B1 链路内，不具备完整避障规划能力。
+- **训练与运行分离：** 数据采集与标注、模型训练和离线评估不参与在线底盘控制；演示默认读取 `b1_v5n.pt`，不使用物资仿真真值作导航或对准输入。
 
 <a id="build"></a>
 ## A1 环境与构建
@@ -503,6 +560,10 @@ ros2 run training_vision align_cargo --ros-args -p use_sim_time:=true -p search:
 
 <a id="train"></a>
 ## B1.1 数据集与 YOLO11n 训练
+
+**正式 V5n 及历史五种方案的复评与再训练：** 先查看 [B1 提交材料与数据恢复](materials/B1/README.md#restore)。`python3 tools/restore_b1_datasets.py` 可从随仓库提交的压缩包还原 V5 全集（1356 张）和 V4 旧集（780 张），模型评测直接读取已提交的候选权重。详细命令见 [V5 复现说明](training_records/b1_v5/README.md#数据与复现) 与 [五种方案选型复现](training_records/b1_selection/README.md#离线复现)。只进行仿真演示无需恢复数据或训练。
+
+下文保留初始 YOLO11n 训练及各阶段实验的记录。
 
 [YOLO11n 增强训练与 40 组推理配置对比](training_records/b1_v2/README.md) 提供 V2 实验的复现步骤及 Gazebo 对照命令。
 

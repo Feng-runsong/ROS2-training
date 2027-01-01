@@ -1,6 +1,6 @@
 # B1 物资检测方案选择
 
-**选型结论。现役 V4 继续用于正式演示，YOLO11s 优先进入 Gazebo 与 V4 配对复测。** 在当前车载阈值 0.35 下，YOLO11s 在两组图片上的 F1 均最高。新排列中它比 V4 多命中 1 个目标、少 3 个误检，单图中位耗时增加 0.66 ms。V4 在新排列的 mAP50–95 为 89.5%，高于 YOLO11s 的 82.6%，在要求检测框更贴合标注的综合评价中占优。实际六帧复核、误锁与自主对准还需要在 Gazebo 测量。
+**阶段性选型结论（V5 之前）。当时的 V4 继续用于演示，YOLO11s 优先进入 Gazebo 与 V4 配对复测。** 最终提交版改用 V5n，V4 留作备用。 在当前车载阈值 0.35 下，YOLO11s 在两组图片上的 F1 均最高。新排列中它比 V4 多命中 1 个目标、少 3 个误检，单图中位耗时增加 0.66 ms。V4 在新排列的 mAP50–95 为 89.5%，高于 YOLO11s 的 82.6%，在要求检测框更贴合标注的综合评价中占优。实际六帧复核、误锁与自主对准还需要在 Gazebo 测量。
 
 ## 新排列 · 60 张图，105 个标注框
 
@@ -44,11 +44,13 @@
 
 ## 离线复现
 
-在训练工作区调用下列命令。复评会创建新的结果目录，保留已有数据。实验包中的候选权重沿用这里的相对路径。
+在仓库根目录执行。先按根 README 配置视觉环境，恢复数据并校验随仓库提交的权重。复评直接读取提交的候选权重，会创建新的结果目录，保留已有数据，无需重新训练。CPU 机器可加 `--device cpu`，耗时不与原 GPU 数据直接比较。
 
 ```bash
-cd /path/to/ROS2-training &&
+python3 tools/restore_b1_datasets.py
+sha256sum -c training_records/b1_selection/candidate_weights.sha256
 ~/.venvs/ros-yolo/bin/python tools/compare_b1_selection.py \
+  --data datasets/cargo_v4 --runs materials/B1/experiments/b1_selection \
   --output runs/b1_selection_recheck \
   --example datasets/cargo_v4/images/test/layout50_val_tool_0007.jpg
 ```
@@ -72,7 +74,7 @@ YOLOv8n、YOLO11s 的通用权重取自 [Ultralytics v8.3.0 官方发布](https:
 cd /path/to/ROS2-training &&
 source /opt/ros/jazzy/setup.bash &&
 source install/setup.bash &&
-python3 tools/b1.py --model runs/detect/b1_selection/yolo11s/weights/best.pt --imgsz 640 --confidence 0.35 --guide
+python3 tools/b1.py --model materials/B1/experiments/b1_selection/yolo11s/weights/best.pt --imgsz 640 --confidence 0.35 --guide
 ```
 
 **终端 3～6** 等终端 1 就绪后，将它打印的四条完整命令按编号分别执行。终端 3 看密封，终端 4 看间隙，终端 5 看选面和六帧复核日志，终端 6 看 RGB-D 目标点。**终端 2** 随后执行终端 1 为本工位生成的完整驾驶命令。看到初始箱顶已记录后手动驾驶，按 k 停稳，再按 r 自主对准。确认目标身份和六帧通过后，才分别执行抓取和抬升。HSV 本轮只完成离线对照。

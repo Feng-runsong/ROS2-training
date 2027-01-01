@@ -56,31 +56,63 @@ V5n 的贴边漏检从现役 V4 的 32 个降到 9 个。工具箱命中从 24/4
 
 ## 数据与复现
 
-数据包根目录为 `cargo_v5/`，含全部原图、YOLO 标签、数据配置、逐图 manifest、采集位姿与场景布局。工作区已有 `datasets/cargo_v5`。迁移到其他机器时，将压缩包解到工作区的 `datasets/` 下；数据配置可用绝对路径传给 Ultralytics。默认 `test` 对应原来的 60 张，新增盲测通过 `--splits blind` 指定。
+数据包根目录为 `cargo_v5/`，含全部原图、YOLO 标签、数据配置、逐图 manifest、采集位姿与场景布局。默认 `test` 对应原来的 60 张，新增盲测通过 `--splits blind` 指定。
 
-采集入口为 `tools/collect_b1_v5.py`，合并与数据检查入口为 `tools/prepare_b1_v5.py`。训练入口 `tools/train_b1_v5.py` 支持 `control_n`、`expanded_n`、`expanded_s`。训练结果分别保存到 `runs/detect/b1_v5/` 下的同名目录，已有结果受覆盖保护。
-
-在工作区复评已有权重时，使用新的输出目录：
+**首次克隆后在仓库根目录恢复两版数据**（V4 的 780 张旧图全部包含在 V5 中）：
 
 ```bash
-cd /path/to/ROS2-training &&
+python3 tools/restore_b1_datasets.py
+sha256sum -c training_records/b1_v5/model.sha256
+sha256sum -c training_records/b1_v5/weights.sha256
+sha256sum -c training_records/b1_selection/candidate_weights.sha256
+```
+
+### 复评已有权重（无需重新训练）
+
+先完成[视觉环境安装](../../README.md#b1-视觉环境)。以下命令直接使用提交的权重，对旧回归集、新排列测试集和新增盲测集复评，并输出逐图结果。输出目录必须是未创建的新目录；CPU 机器可使用 `--device cpu`，检测耗时与原 GPU 结果不可直接比较。
+
+```bash
 ~/.venvs/ros-yolo/bin/python tools/compare_b1_selection.py \
-  --data datasets/cargo_v5 --splits regression test blind --per-image --models v4 yolo11s \
-  --weights control_n=runs/detect/b1_v5/control_n/weights/best.pt \
-            v5n=runs/detect/b1_v5/expanded_n/weights/best.pt \
-            v5s=runs/detect/b1_v5/expanded_s/weights/best.pt \
+  --data datasets/cargo_v5 --splits regression test blind --per-image \
+  --runs materials/B1/experiments/b1_selection --models v4 yolo11s \
+  --weights control_n=materials/B1/experiments/b1_v5/control_n/weights/best.pt \
+            v5n=materials/B1/experiments/b1_v5/expanded_n/weights/best.pt \
+            v5s=materials/B1/experiments/b1_v5/expanded_s/weights/best.pt \
   --output runs/b1_v5_recheck
 ```
 
+### 重新训练 V5 候选
+
+采集入口为 `tools/collect_b1_v5.py`，合并与数据检查入口为 `tools/prepare_b1_v5.py`。使用已提交数据复训时不需要再采集。三组训练均依赖 `datasets/cargo_v4/data.yaml`，因此即使只训练扩充组，也需先恢复两版数据。脚本按原 NVIDIA GPU 环境执行（CUDA 设备 0），使用已安装的 `~/.venvs/ros-yolo/bin/yolo`。
+
+```bash
+# 在仓库根目录；已恢复数据时此步骤只检查，不覆盖。
+python3 tools/restore_b1_datasets.py
+
+# 仅 expanded_s 需要这一份旧 YOLO11s 起始权重；不覆盖已有实验。
+mkdir -p runs/detect/b1_selection/yolo11s/weights
+cp -n materials/B1/experiments/b1_selection/yolo11s/weights/best.pt \
+  runs/detect/b1_selection/yolo11s/weights/best.pt
+# 按需要分别运行一组，已有同名训练结果时脚本拒绝覆盖。
+~/.venvs/ros-yolo/bin/python tools/train_b1_v5.py control_n
+~/.venvs/ros-yolo/bin/python tools/train_b1_v5.py expanded_n
+# 校验 YOLO11s 起始权重相同后才执行 expanded_s。
+cmp materials/B1/experiments/b1_selection/yolo11s/weights/best.pt \
+  runs/detect/b1_selection/yolo11s/weights/best.pt && \
+  ~/.venvs/ros-yolo/bin/python tools/train_b1_v5.py expanded_s
+```
+
+`cmp` 若有差异，不应覆盖原实验；先检查起始权重。新训练结果保存在 `runs/detect/b1_v5/` 下的同名目录，`expanded_n` 对应正式 V5n 方案；不会自动替换提交的演示权重。重新训练受硬件和软件等因素影响，不能承诺逐位复现权重或相同耗时。
+
 ## 手动验证 V5n
 
-**B1 阶段终端** 在上一套仿真完全退出后执行，选与 V4 对照相同的工位。模型路径显式指定本轮 V5n 候选。
+**B1 阶段终端** 在上一套仿真完全退出后执行，选与 V4 对照相同的工位。模型路径显式指定已提交的 V5n 正式权重，无需重新训练。
 
 ```bash
 cd /path/to/ROS2-training &&
 source /opt/ros/jazzy/setup.bash &&
 source install/setup.bash &&
-python3 tools/b1.py --model runs/detect/b1_v5/expanded_n/weights/best.pt --imgsz 640 --confidence 0.35 --guide
+python3 tools/b1.py --model src/training_vision/models/b1_v5n.pt --imgsz 640 --confidence 0.35 --guide
 ```
 
 当前 `--guide` 在同一终端提供驾驶和对准菜单。三号工位的操作与本次六帧结果见[正式演示说明](../../README.md#b1-正式演示与-3-号仪器箱实测)。V4 对照场次将模型路径换为 `src/training_vision/models/b1_v4.pt`。

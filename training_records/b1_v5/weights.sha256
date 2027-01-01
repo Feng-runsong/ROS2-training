@@ -1,3 +1,3 @@
-d97a39468dafb237b51a6f3034719f781bde96868bd8ecbc7e83472bb6432e7b  runs/detect/b1_v5/control_n/weights/best.pt
-ff75eaa362f30df4bcae94dbd21fb8f424f057e7f210723ef4281661f6e1bf5c  runs/detect/b1_v5/expanded_n/weights/best.pt
-59f295fcaa09a0acb7fb45a1e47ec564ebb163e2f680551b4e097ef2d3a7ee1a  runs/detect/b1_v5/expanded_s/weights/best.pt
+d97a39468dafb237b51a6f3034719f781bde96868bd8ecbc7e83472bb6432e7b  materials/B1/experiments/b1_v5/control_n/weights/best.pt
+ff75eaa362f30df4bcae94dbd21fb8f424f057e7f210723ef4281661f6e1bf5c  materials/B1/experiments/b1_v5/expanded_n/weights/best.pt
+59f295fcaa09a0acb7fb45a1e47ec564ebb163e2f680551b4e097ef2d3a7ee1a  materials/B1/experiments/b1_v5/expanded_s/weights/best.pt

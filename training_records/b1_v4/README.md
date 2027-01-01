@@ -15,6 +15,10 @@ V4 从 V3 最佳权重继续微调 16 轮，输入 640，batch 16，AdamW 初始
 
 ## 复现
 
+**首次克隆后仅复评已提交 V4 权重**：可直接按照 [B1 提交材料的数据恢复说明](../../materials/B1/README.md#restore)执行 `python3 tools/restore_b1_datasets.py`，从 V5 数据包原样恢复 780 张 V4 图像与标签，无需重新采集或合并旧数据。随后用 `~/.venvs/ros-yolo/bin/python tools/compare_b1_selection.py --data datasets/cargo_v4 --models v4 --output runs/v4_recheck` 在视觉环境中复评；完整选型复评见 [选型记录](../b1_selection/README.md#离线复现)。
+
+以下保留原 V4 训练过程的历史复现说明，需要额外准备相应 V3 训练结果。
+
 在工作区加载 ROS 环境，准备好 V3 数据和权重。原始采集目录按近远排分别命名 train 和 val，合并时 seed 20 的两排均用于训练，seed 50 仅作测试。成品包 data.yaml 默认 test 指向新排列，旧测试另放在 images/regression 和 labels/regression。
 
 ```bash
